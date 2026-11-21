@@ -1,0 +1,15 @@
+target/
+.classpath
+.project
+.settings/
+
+# Next/LearnHarness runtime artifacts
+learnharness/node_modules/
+learnharness/.next/
+learnharness/data/
+learnharness/build/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example

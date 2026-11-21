@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: naru-prof-vertx
+
+naruprof:
+  vertx:
+    host: ${VERTX_HOST:127.0.0.1}
+    port: ${VERTX_PORT:8081}
+    naru-http-url: ${NARU_HTTP_URL:http://127.0.0.1:8082}
+    twin-url: ${TWIN_URL:http://127.0.0.1:8083}
+    profile-id: ${NARUPROF_PROFILE_ID:development}
+    vertx-to-twin-token: ${VERTX_TO_TWIN_TOKEN:development-twin-token}

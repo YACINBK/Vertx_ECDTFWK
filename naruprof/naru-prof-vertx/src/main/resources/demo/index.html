@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two-browser turn milestone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.45 system-ui, sans-serif;
+      background: #101318;
+      color: #e8edf2;
+    }
+    body { margin: 0; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    p { color: #aab4bf; }
+    .panel { border: 1px solid #303944; background: #171c22; border-radius: 10px; padding: 18px; margin-top: 18px; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0; }
+    .step { border: 1px solid #303944; border-radius: 8px; padding: 10px; color: #aab4bf; }
+    .step strong { display: block; color: #e8edf2; }
+    label { display: grid; gap: 6px; color: #aab4bf; }
+    input, button { border: 1px solid #46515d; border-radius: 7px; padding: 10px 12px; font: inherit; }
+    input { width: 100%; box-sizing: border-box; background: #101318; color: #e8edf2; }
+    button { background: #2d7dd2; color: white; cursor: pointer; }
+    button.secondary { background: #252d36; }
+    button:disabled { opacity: .5; cursor: default; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .status { min-height: 24px; color: #73c991; }
+    #events { min-height: 240px; margin-top: 12px; }
+    .event { border-top: 1px solid #303944; padding: 9px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .event small { color: #87929e; }
+    .notice { border-left: 3px solid #6b7f96; padding-left: 12px; }
+    a { color: #76abe8; }
+    @media (max-width: 620px) { .steps { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Two-browser turn milestone</h1>
+  <p class="notice"><strong>Static demo only.</strong> No model, Ollama, NARU inference, or real answer is used.</p>
+
+  <div class="steps">
+    <div class="step">    <div class="step"><strong>1. Browser A</strong>Start the mocked turn.</div>
+    <div class="step"><strong>2. Browser A</strong>Disconnect the mocked stream.</div>
+    <div class="step"><strong>3. Browser B</strong>Attach and receive replay.</div>
+  </div>
+
+  <section class="panel">
+    <h2 id="role">Your browser</h2>
+    <label id="promptGroup">Prompt
+      <input id="prompt" value="Explain why the fractions 1/2 and 2/4 are equal.">
+    </label>
+    <label id="chatGroup" style="margin-top:12px">Chat id
+      <input id="chatId" readonly>
+    </label>
+    <div class="actions">
+      <button id="start">Browser A — Start mocked turn</button>
+      <button id="disconnect" class="secondary" disabled>Browser A — Disconnect</button>
+      <button id="attach" class="secondary" disabled>Browser B — Attach</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div id="status" class="status">Waiting</div>
+    <div id="events"></div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const attachedChatId = params.get("chatId");
+  let reattachSource = null;
+  const fixtureChatId = "fixture-demo-chat";
+  const fixtureEvents = [
+    "Partial answer: Fractions represent equal values.",
+    "Partial answer: Multiplying 1/2 by 2/2 gives 2/4.",
+    "{\"type\":\"turn-settled\",\"answer\":\"Both fractions name the same value because 2/4 reduces to 1/2.\"}",
+    "[DONE]"
+  ];
+  const fixtureStorageKey = "naruprof-vertx-demo-fixture";
+
+  if (attachedChatId) {
+    $("role").textContent = "Browser B — reattachment";
+    $("promptGroup").style.display = "none";
+    $("chatId").value = attachedChatId;
+    $("start").style.display = "none";
+    $("attach").disabled = false;
+  } else {
+    $("role").textContent = "Browser A — admission";
+    $("chatGroup").style.display = "none";
+  }
+
+  function event(text) {
+    const node = document.createElement("div");
+    node.className = "event";
+    const time = document.createElement("small");
+    time.textContent = new Date().toLocaleTimeString();
+    node.append(time, document.createElement("br"), document.createTextNode(text));
+    $("events").append(node);
+  }
+
+  function status(text) {
+    $("status").textContent = text;
+  }
+
+  $("start").onclick = async () => {
+    $("start").disabled = true;
+    $("events").replaceChildren();
+    status("Starting static fixture turn...");
+    const chatId = fixtureChatId;
+    $("chatId").value = chatId;
+    $("chatGroup").style.display = "grid";
+    const browserBUrl = `${location.origin}/demo?chatId=${encodeURIComponent(chatId)}`;
+    event(`Static chat id: ${chatId}`);
+    event(`Open this in Browser B:\n${browserBUrl}`);
+    status("Browser A receiving fixture partial output");
+    $("disconnect").disabled = false;
+    event(fixtureEvents[0]);
+    event(fixtureEvents[1]);
+    window.__fixtureTurnState = {
+      settled: false,
+      partialEvents: fixtureEvents.slice(0, 2),
+      settledEvent: fixtureEvents[2],
+      doneEvent: fixtureEvents[3]
+    };
+    localStorage.setItem(fixtureStorageKey, JSON.stringify({
+      chatId,
+      active: true,
+      disconnected: false,
+      partialEvents: fixtureEvents.slice(0, 2),
+      settledEvent: fixtureEvents[2],
+      doneEvent: fixtureEvents[3]
+    }));
+  };
+
+  $("disconnect").onclick = async () => {
+    $("disconnect").disabled = true;
+    status("Browser A disconnected — fixture turn remains active");
+    const saved = JSON.parse(localStorage.getItem(fixtureStorageKey) || "{}");
+    saved.disconnected = true;
+    localStorage.setItem(fixtureStorageKey, JSON.stringify(saved));
+  };
+
+  $("attach").onclick = () => {
+    if (reattachSource) reattachSource.close();
+    const chatId = $("chatId").value.trim();
+    if (!chatId) return;
+
+    $("events").replaceChildren();
+    status("Attaching to server-owned turn...");
+    status("Browser B replaying fixture state...");
+    const saved = JSON.parse(localStorage.getItem(fixtureStorageKey) || "{}");
+    if (!saved.active) {
+      status("No active fixture turn");
+      event("Start Browser A — Start mocked turn first.");
+      return;
+    }
+    if (!saved.disconnected) {
+      status("Wait for Browser A to disconnect");
+      event("Browser A must disconnect before reattachment.");
+      return;
+    }
+    (saved.partialEvents || fixtureEvents.slice(0, 2)).forEach(value => event(value));
+    saved.settled = true;
+    localStorage.setItem(fixtureStorageKey, JSON.stringify(saved));
+    event(saved.settledEvent || fixtureEvents[2]);
+    event(saved.doneEvent || fixtureEvents[3]);
+    status("Browser B received replay, one settled answer, and [DONE]");
+  };
+</script>
+</body>
+</html>
