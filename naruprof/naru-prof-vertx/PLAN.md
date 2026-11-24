@@ -1,0 +1,172 @@
+# naru-prof-vertx: delivery plan
+
+Status: **agreed scope** (2026-11-23). It follows [REVIEW.md](REVIEW.md). `/demo` stays as a dev-only page with no
+further investment.
+
+**Ground rule:** we implement the work **exactly as described** in [the assignment](implementation-prompts/02-naru-prof-vertx.md),
+the [integration contract](implementation-prompts/contracts/integration-v1.md) and the
+[route inventory](implementation-prompts/contracts/learnharness-routes.md). The other module teams build against
+those same documents, so we propose **no contract changes now**. Cross-module details are collected in §5 and
+discussed when the four modules are integrated.
+
+## 0. Ground truth that shapes the plan
+
+| Fact (verified) | Consequence |
+|---|---|
+| NARU, Kong and Ditto have **no implementation yet**. | Everything is tested against stand-in peers. The real peers are swapped in later through config only. |
+| The original LearnHarness Next server implements **all 46 routes exactly**. It is the compatibility baseline. | We use it as a **reference peer** behind Vert.x for route-by-route fidelity evidence now. |
+| Only 4 renderer files import the old backend; 0 server actions. | Renderer adaptation is bounded and mechanically checkable. |
+| Their data is fully available from **existing public routes**: `GET /api/chats/{id}` already returns `turnInFlight`, `turnError` and `compacting`. Theme boot = `GET /api/settings` (`appearance`) + `GET /api/themes` + the pure `src/core` functions (`resolveTheme`, `themeVars`, `effectiveColors`). | No new endpoint is needed. The renderer credential's allow-list (settings, themes, chats/{id}) already matches. |
+| Electron: 14 `.cjs` files. `main.cjs` spawns the Next standalone server and injects `x-learnharness-desktop`. `puppeteer-core` and Node are present. | Desktop work re-points startup to Kong's launcher origin; Puppeteer is the test browser. |
+
+## 1. Strategy: one contract suite, three peers
+
+```
+ public req → Vert.x facade → [ A. ScriptedNaruPeer ] deterministic edge cases (splits, failures, timing)
+                            → [ B. Reference peer   ] original LearnHarness `next start` = fidelity truth
+                            → [ C. Real NARU        ] at integration: config swap, same tests
+```
+- Fidelity tests through peer B send requests **without `Origin`/`Sec-Fetch-Site`** (non-browser writes, which the
+  source allows). The origin and capability policy is already proven at the Vert.x boundary by `PublicAccessPolicyTest`.
+  So the reference peer runs unmodified.
+- Recorded peer-B responses are kept as golden files: our regression baseline, and a useful artifact at integration time.
+
+## 2. Choices internal to Vert.x (taken directly from the assignment text)
+
+| Choice | Source clause |
+|---|---|
+| Vert.x enforces the source's per-route upload limits while the body streams (25 MB import; 26/25/2 MiB documents; 16 KiB subscriptions; 64 KiB custom provider). | "Bound uploads as they stream and retain the source's per-route limits" |
+| Forward the raw query string verbatim (no decode/re-encode). | "ordered query values" |
+| The adapted renderer lives in `naru-prof-vertx/learnharness/`; the original checkout stays read-only. | "Ship working renderer … within this module"; "Use the original checkout as a read-only baseline" |
+
+## 3. Phases, in order
+
+Size: S ≈ one working session, M ≈ 2–3, L ≈ 4+. "Done" = exit criteria green in **5 consecutive** clean runs.
+
+### Phase 1: Contract-fidelity harness (M) *(foundation)*: **DONE 2026-11-23**
+
+Delivered:
+- `reference/ReferencePeer`: the pristine baseline (from the original archive, built by `scripts/reference-peer.sh`) runs as the production standalone server on an ephemeral port, with an isolated data/auth home; the whole process tree is stopped after the test.
+- `reference/ScriptedModel`: a gated OpenAI-compatible model behind the baseline's custom provider, so real turns are deterministic.
+- `ReferenceCoreParityTest` (4 tests): a 22-step core scenario run against the baseline directly and through Vert.x, with every answer identical. Plus a live turn (200, 409 overlap, partial before settlement, single `agent_end` + `[DONE]`), the two-window detach/reattach milestone **on the real original backend**, and named events on `/api/events`.
+- `ReferenceInventorySweepTest`: all 46 inventory rows (from the contract file itself) × declared methods + one undeclared method = **110 calls, all identical through Vert.x**.
+- Golden transcripts in `src/test/resources/golden/` (normalised: ids, times, ports, peer paths, build hashes).
+- Raw query forwarding (byte-exact, malformed escapes included).
+- Run: `mvn -Preference test -Dreference.node=<node ≥ 20>` (≈ 7 s). The default `mvn test` excludes these tests.
+
+Findings fixed while doing it:
+1. **Private-hop context (corrects REVIEW #3).** Handler-level checks (custom-provider, subscriptions, claude-code) compare `Origin` with the original `Host`/scheme and read `x-learnharness-*`. The Kong and NARU prompts both rely on that context reaching the ported handlers. Vert.x now forwards the original `Host`, `Origin`, `Sec-Fetch-Site`, `x-learnharness-*` and the gateway's `X-Forwarded-Proto`, and strips only caller credentials, untrusted forwarding metadata and hop-by-hop headers.
+2. A capturing group in the `/api` route regex made Vert.x Web decode the query and answer **400 itself** on a malformed escape; it is now non-capturing.
+3. `X-Forwarded-Proto` from a renderer caller is dropped (only the gateway's is trusted).
+
+Baseline facts for later phases: the baseline flushes `/api/events` headers only with its first frame; live turns end with `agent_end` + `[DONE]` (`turn-settled` is the idle sentinel and a bus event); `DELETE /api/chats/{id}` requires `?mode=`.
+
+Original Phase 1 scope:
+- `ReferencePeer` fixture: boots the original LearnHarness (`next start`, ephemeral port, isolated temp data dir,
+  browser-only mode, no model keys), with readiness and teardown.
+- Raw query forwarding.
+- Golden recorder (status, filtered headers, normalised body) → `src/test/resources/golden/`.
+- Parameterised route test: each inventory row × declared methods, plus one undeclared method (explicit refusal).
+- **Exit:** the core routes are green through Vert.x vs peer B: chats CRUD, `POST /api/chat` (200 / 409 / 503 missing models),
+  `GET /api/chats/{id}/stream`, `POST /api/activity/abort`, `GET /api/events`.
+
+### Phase 2: Full route inventory and upload bounds (L): **groups 1–2 DONE 2026-11-24**, groups 3–5 open
+
+**Group 1: streams.** `ReferenceStreamRoutesTest` (5 tests) runs against the baseline directly and through Vert.x:
+- side-chat and steer refusals, with identical answers (golden `stream-routes-refusals.json`);
+- the side answer streams as NDJSON with a partial before `done`, **survives its only view closing**, and settles once;
+- only `…/stop` ends a running side answer (200, then 409; golden `stream-routes-side-stop.json`);
+- steer during a live turn returns 200;
+- the idle `/api/events` stream stays open through Vert.x past the source's 25 s `: ping`.
+
+**Group 2: uploads and bounds.**
+- `UploadLimits` holds the source's four limits: import 26 MiB, documents 26 MiB, subscriptions 16 KiB, custom-provider 64 KiB, each refused when bytes are strictly greater.
+- Vert.x relays up to and including the chunk that crosses the limit, so NARU gives the source's own answer (which may be a 403/415 decided before size). It then stops reading.
+- If NARU stays silent for `upload-refusal-grace` (2 s), Vert.x resets the private request and returns the source's exact 413.
+- Tests: `UploadBoundsTest` (6) and `ReferenceUploadParityTest`, which sends at-limit and limit+1 bodies to all four routes on the real baseline with identical answers (golden `upload-limits.json`).
+- Mutation-checked: disabling the bound makes the silent-peer test fail.
+
+Defects found and fixed in group 2:
+1. **Private-hop request desync (serious).** When the peer answered before reading an upload, Vert.x's `send(ReadStream)` *ended* the private request with a short body. The pooled connection was then reused mid-body, and the peer read the next request as the rest of the previous one (seen on the real baseline: the next POST failed after 6 s). Fixed: a failed or abandoned body now **resets** the private request. The regression test `earlyAnswerNeverDesynchronisesThePrivateConnection` and the baseline test both fail with the old behaviour (verified).
+2. **Response lost on early answer.** Closing a socket with unread input makes the kernel send a reset that can destroy the answer. Fixed: answers that start before the body is fully relayed carry `Connection: close`; Vert.x drains the rest for up to 5 s, then closes (the source's Node server drains too).
+3. `NARU keep-alive timeout` 4 s (below Node's 5 s idle close). This is defensive; it was *not* the cause of finding 1.
+
+Open in group 2: the documents route on the baseline answers 409 "Plugin is disabled or unavailable" before reading, so its 26 MiB bound is proven only with scripted peers. Prove it on the baseline with an enabled document-capable plugin in group 5. The desktop attached-path variant of notes import is also still to cover.
+
+Original Phase 2 scope:
+In risk order, each with peer-B parity, scripted edge cases and a golden file:
+1. **Streams:** `/api/events` (25 s heartbeat), `/api/chats/{id}/stream`, side-chats GET/POST/PATCH + `…/stop`, `…/steer`.
+2. **Multipart and uploads:** `/api/graph/import`, `/api/plugins/[id]/documents/markdown` (7 methods, streamed), `/api/graph/sources`.
+   Streaming byte counter in the request bridge; exactly-at-limit and limit+1 tests; prove no full-body buffering.
+   The attached desktop path and the uploaded notes file follow different contracts: test both.
+3. **Binary and assets:** chat images, `/api/plugins/[id]/assets/[...file]` (escaped catch-all segments), chat markdown.
+4. **Settings and configuration:** keys, models, custom-provider, settings sections and prompts catch-all, themes, STT token, subscriptions (+browser), claude-code.
+5. **Graph, activity and plugins:** graph GET/status/costs/positions/render-settings/nodes/coverage, search, jobs, activity, plugins list/install/call/update.
+- **Exit:** 46/46 rows green on peers A+B; method refusals verified; upload bounds verified.
+
+### Phase 3: Streaming hardening and performance evidence (M)
+- Slow upstream, slow downstream (write-queue-full → upstream pause, bounded memory), early EOF, disconnect mid-chunk.
+- Reattach before/during/after settlement; an error frame followed by settlement; idle finite stream vs long-lived events stream.
+- Isolation: a stalled chat never delays another chat's admission or stream beyond a recorded budget.
+- Fixture timings and launcher arguments for Kong (`docs/kong-handoff.md`).
+- **Exit:** bounded heap under a large slow-consumer stream; isolation p95 recorded.
+
+### Phase 4: Resilience and operations (S–M)
+- NARU deadlines and breaker for finite routes only (never mid-stream). Retry safe reads only before the first byte.
+- Twin contract tests against a scripted twin fixture (200 / 404 / 503 / slow / wrong profile).
+- `logback-spring.xml`; redaction tests (no bodies, learner paths, keys or query values in logs).
+- Graceful shutdown drains streams within a bound.
+- **Exit:** NARU-down / twin-down / both-down keep the documented status codes; a twin outage never touches learning routes.
+
+### Phase 5: Renderer adaptation (L)
+*Can start right after Phase 1 and interleave with Phase 2.*
+- `lib/facade-reads.ts` (`server-only`): typed reads via `VERTX_URL` + `RENDERER_TO_VERTX_TOKEN`.
+  - `app/layout.tsx`: `/api/settings` + `/api/themes` → theme boot via `src/core`.
+  - `app/page.tsx` and `app/chat/new/page.tsx`: `/api/settings`.
+  - `app/chat/[id]/page.tsx`: `/api/chats/{id}` (404 → `notFound()`) + `/api/settings`.
+- Old backend unreachable from pages: ESLint `no-restricted-imports` for `@/src/server` outside `app/api`; a build check;
+  and a test run with the legacy data dir unreadable.
+- The renderer's own `app/api/*` must never be served (Kong sends `/api` to Vert.x); add a guard that refuses direct hits.
+- Run the 9 named suites (`session-core`, `turn-recovery`, `server-events`, `browser-api-access`, `desktop-api`,
+  `plugin-document-browser-access`, `side-thread-stream`, `dictation-flow`, `page-surface-integration`), then `npm test`.
+- Puppeteer evidence: first-paint theme, direct navigation, plugin question → submit → reload, first stream frame before completion, before/after timings.
+- **Exit:** named suites green; Puppeteer evidence attached; zero `src/server` imports reachable from pages.
+
+### Phase 6: Electron integration (L)
+- `main.cjs`: start/supervise Kong's integrated launcher and use the single origin it supplies, instead of spawning Next.
+  One supervisor per child; shutdown is safe from the updater or the last window closing.
+- Keep: sender/window validation, capability injection, sandboxed preload, protected subscription IPC, attachment paths,
+  native rendering helper, appearance bootstrap, release/update. Preserve the provider IPC message schemas.
+- Web/dev mode (`LH_DEV_URL`) constraints and error states.
+- Hand Kong: a runnable renderer, the desktop entry, a headless browser harness, readiness/dynamic-endpoint/packaged-asset/upgrade tests with temporary profiles.
+  Until Kong exists, a minimal local proxy stands in for the single origin (test-only).
+- **Exit:** create → stream → detach → reattach → settle passes in headless Electron against fixture peers.
+
+### Phase 7: Integration of all modules (M, with the team)
+- Swap in peer C (real NARU, twin, Kong). Same suites; golden diffs triaged together.
+- Run the contract's integrated scenario (create, partial, detach/reattach, settle, reload, graph, practice, notes import,
+  twin through Kong, Ditto stop/restart, crash recovery).
+- Discuss the §5 items.
+
+## 4. Sequencing
+
+```
+Phase 1 ──► Phase 2 ──► Phase 3 ──► Phase 4 ──────────────┐
+   └──► Phase 5 ──► Phase 6 ─────────────────────────────┴──► Phase 7 (integration)
+```
+Critical path: **1 → 5 → 6 → 7**. The renderer and Electron work is the longest, and the brief says it keeps the milestone open.
+
+## 5. Parked for the integration discussion (no action before then)
+
+| Topic | Current behaviour (as contract-silent default) |
+|---|---|
+| Should NARU re-run the browser/desktop checks, or trust the Vert.x bearer? | Vert.x enforces the global policy and **carries the original public context** (Host, Origin, Sec-Fetch-Site, `x-learnharness-*`, trusted `X-Forwarded-Proto`), so NARU's faithfully ported handler checks work either way. |
+| Next.js advisory | The pinned baseline Next 16.4.3 triggers a known-vulnerability notice at build time. The reference peer stays pinned (fidelity); upgrading the shipped renderer is a team decision for Phase 5/7. |
+| Does NARU also enforce upload limits? | Vert.x enforces them as the assignment requires; NARU's 413 bodies pass through when it answers first. |
+| Renderer SSR allow-list scope | `GET /api/settings`, `/api/themes`, `/api/chats/{id}`. |
+| Error body for an unreachable NARU | `503 {"error":…,"code":"naru_unavailable"}`. |
+| Correlation header | `X-Request-Id`: validated or generated, forwarded to NARU and echoed. |
+
+## 6. Working agreement
+- Small commits per phase step, with tests in the same commit as the behaviour.
+- STATUS.md is updated at each phase exit. REVIEW.md stays the historical record.

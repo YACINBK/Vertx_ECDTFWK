@@ -12,7 +12,9 @@ The ownership boundary is deliberate:
 - **Kong owns public origin, proxying, launcher, supervision, and integrated packaging.**
 - **Vert.x must not become a second NARU backend.**
 
-The current implementation is a working transport milestone with fixture coverage and a static two-browser demonstration. It is not yet the complete production integration or the final renderer/Electron implementation.
+The current implementation is a working transport milestone. The two-window disconnect/reattach milestone is proven end to end through the real Vert.x stack against a scripted NARU peer (`FacadeEndToEndTest`). It also has a static two-browser demonstration. It is not yet the complete production integration or the final renderer/Electron implementation.
+
+> **Review 2026-11-23:** see [REVIEW.md](REVIEW.md) for the defects found in the first milestone, the fixes, and the ordered open work. This file was updated to match.
 
 ## 2. Architecture
 
@@ -47,12 +49,12 @@ Vert.x types and Spring types do not leak into these contracts. ArchUnit tests p
 
 `VertxHttpServer` owns the lifecycle-managed public listener and route table:
 
-- Live/ready health endpoints.
-- Twin profile summary route.
-- `/api/jobs` validation.
-- Explicit NARU stream reattachment route.
-- General `/api/*` forwarding.
-- Static `/demo` milestone page.
+- Live/ready health endpoints (private management surface, unauthenticated).
+- Authentication and the original public-boundary policy for every `/api` request (`PublicAccessPolicy`).
+- Twin profile summary route (the only Vert.x-owned `/api` route).
+- General `/api` forwarding. No route-level validation: NARU owns admission, validation and method refusal.
+- Access log per request (correlation id, route template, status, duration).
+- Static `/demo` milestone page, only when `naruprof.vertx.demo-enabled=true` (dev profile).
 
 `PublicRequestTranslator` converts Vert.x incoming requests into framework-independent facade requests. It preserves:
 
@@ -79,12 +81,11 @@ Credentials are kept in separate configuration values and are never placed in pu
 The following public behavior has been implemented:
 
 - Health live and ready endpoints.
-- Transparent general `/api/*` forwarding.
-- Twin profile summary forwarding.
-- `/api/jobs` chat ID validation and forwarding.
-- `POST /api/chat` admission forwarding.
-- `GET /api/chats/:id/stream` reattachment forwarding.
-- Static `/demo` milestone page.
+- Gateway/renderer bearer authentication, desktop capability and browser Host/cross-site checks.
+- Transparent `/api` forwarding with private-hop header hygiene and the `VERTX_TO_NARU_TOKEN` bearer.
+- Twin profile summary with deadline, single safe retry and circuit breaker.
+- `POST /api/chat` admission and `GET /api/chats/:id/stream` reattachment, as plain forwards.
+- Static `/demo` milestone page (dev profile only).
 
 The chat admission route forwards the JSON body unchanged. It does not parse teaching input or create a second turn registry.
 
@@ -106,6 +107,8 @@ This prevents a finite public POST from losing completion while preserving backp
 
 ### Streaming response bridge
 
+The public writer pipes with `endOnFailure(false)`. An upstream failure after headers **resets** the public connection, so the renderer runs recovery instead of seeing a clean end. A caller that leaves before NARU headers cancels the pending exchange, which resets the private request.
+
 The NARU response bridge uses bounded buffering:
 
 - Maximum buffered chunk count: eight.
@@ -119,13 +122,13 @@ The implementation deliberately avoids an unrestricted `resume()` policy.
 
 ### Reattachment semantics
 
-The deterministic reattachment fixture proves the conceptual contract:
+`FacadeEndToEndTest.twoWindowsDisconnectReattachAndEachShowExactlyOneSettledAnswer` runs the real public server, facade and NARU client against `ScriptedNaruPeer`:
 
-1. One view subscribes and receives partial output.
-2. That view cancels.
-3. Cancellation does not settle or abort the turn.
-4. A second view subscribes.
-5. The second view receives replayed output and exactly one settlement.
+1. Windows A and B attach to the same turn and both see the partial.
+2. A disconnects. NARU sees that subscriber released, the turn keeps running, and there are zero aborts.
+3. A reattaches and receives the compact replay.
+4. After settlement, A and B each show exactly one `turn-settled`, one answer and one `[DONE]`.
+5. An idle reattach returns only the settled sentinel.
 
 The real HTTP fixtures also cover:
 
@@ -182,20 +185,40 @@ cd /mnt/data/Vertx_ECDTFWK/Vertx_ECDTFWK/naruprof/naru-prof-vertx
 export JAVA_HOME=/home/yacin/.local/opt/jdk-25
 export PATH="$JAVA_HOME/bin:/home/yacin/.local/opt/apache-maven-3.9.11/bin:$PATH"
 
-timeout 120s mvn -q clean test
+timeout 300s mvn -q clean test
 ```
 
-The final observed focused and full-suite validation was successful:
+Latest validation (2026-11-23 review, run 5× consecutively):
 
 ```text
-28 tests
+54 tests
 0 failures
 0 errors
 ```
 
+## 5a. Reference-peer suite (Phase 1)
+
+The original LearnHarness (pinned baseline) runs as a peer behind Vert.x. Answers are compared with the baseline called directly, and with golden transcripts.
+
+```bash
+scripts/reference-peer.sh                     # once: builds .reference/learnharness (gitignored)
+mvn -Preference test -Dreference.node=/home/yacin/.nvm/versions/node/v26.13.1/bin/node
+mvn -Preference test -Dgolden.update=true ... # only when the baseline intentionally changes
+```
+
+Latest (2026-11-24): 11 reference tests, 5 consecutive green runs:
+- core scenario, live turn, two-window milestone on the real baseline, window events;
+- 110-call inventory sweep;
+- stream routes: side chats as NDJSON, side stop, steer, 25 s heartbeat;
+- upload limits at the exact limit and limit+1.
+
+Default `mvn test`: 61 tests, 5 consecutive green runs. Golden files: `src/test/resources/golden/` (5).
+
+Upload bounds: see PLAN.md Phase 2 group 2 (`UploadLimits`, `upload-refusal-grace`, `naru-keep-alive-timeout`).
+
 ## 6. Launching the static demo
 
-Only the Vert.x module is needed for the static demo:
+Only the Vert.x module is needed for the static demo. The base configuration fails closed without credentials, so local runs use the `dev` profile (placeholder credentials, demo enabled):
 
 ```bash
 cd /mnt/data/Vertx_ECDTFWK/Vertx_ECDTFWK/naruprof/naru-prof-vertx
@@ -203,7 +226,7 @@ cd /mnt/data/Vertx_ECDTFWK/Vertx_ECDTFWK/naruprof/naru-prof-vertx
 export JAVA_HOME=/home/yacin/.local/opt/jdk-25
 export PATH="$JAVA_HOME/bin:/home/yacin/.local/opt/apache-maven-3.9.11/bin:$PATH"
 
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 Wait until the startup log contains:
@@ -253,7 +276,7 @@ cd /mnt/data/Vertx_ECDTFWK/Vertx_ECDTFWK/naruprof/naru-prof-vertx
 export JAVA_HOME=/home/yacin/.local/opt/jdk-25
 export PATH="$JAVA_HOME/bin:/home/yacin/.local/opt/apache-maven-3.9.11/bin:$PATH"
 
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 ### Live verification
@@ -261,14 +284,24 @@ mvn spring-boot:run
 ```bash
 curl http://127.0.0.1:8081/internal/health/live
 curl http://127.0.0.1:8081/internal/health/ready
-curl http://127.0.0.1:8082/api/jobs?chatId=test
+# every /api call needs the gateway (or renderer) bearer; dev placeholder shown
+curl -H "Authorization: Bearer dev-gateway-to-vertx" "http://127.0.0.1:8081/api/jobs?chatId=test"
 ```
+
+The Next.js source peer is the *original* LearnHarness, not the NARU port. It does not understand the Vert.x bearer, and in browser-only mode it applies its own Host check to the Host that Vert.x sets.
 
 A live turn also requires LearnHarness to have a valid strong model/provider configuration. That configuration is outside the demo and must not be represented as a Vert.x responsibility.
 
 ## 8. Current boundaries
 
 Complete in the current implementation:
+
+- Gateway/renderer authentication and the ported desktop/browser policy.
+- Private-hop header hygiene and the NARU service credential.
+- Per-peer connection pools, twin deadline, retry and circuit breaker.
+- Mid-stream failure reset; early-disconnect release.
+- Access logging with route templates.
+- End-to-end two-window milestone test against a scripted NARU peer.
 
 - Framework-independent contracts.
 - Spring and Vert.x composition root.
@@ -278,19 +311,17 @@ Complete in the current implementation:
 - Real twin HTTP client.
 - Chat admission forwarding.
 - Stream reattachment forwarding.
-- Jobs validation.
 - Bounded response buffering.
 - Finite public request completion.
 - Real HTTP partial-SSE and reattachment fixtures.
-- Deterministic reattachment fixture.
 - Static two-browser milestone demo.
 
 Not yet complete:
 
-- Full LearnHarness route inventory.
-- `/api/activity/abort`.
-- Authentication and trusted-origin/desktop checks.
-- Circuit breakers and peer deadlines.
+- Route-inventory contract suite (one scripted test per route; `/api/activity/abort` is forwarded and covered by the E2E test).
+- Streaming per-route upload limits (25 MB import, 26/25/2 MiB documents, 16 KiB subscriptions, 64 KiB custom provider).
+- Slow-socket, heartbeat and reattach-race tests.
+- NARU breaker/deadline for finite (non-stream) calls; Logback configuration.
 - Twin/Ditto real integrated deployment.
 - Kong launcher and public-origin assembly.
 - Working adapted renderer.
@@ -305,7 +336,9 @@ The implementation follows these constraints:
 - Vert.x does not own turn state or canonical turn settlement.
 - Vert.x does not execute agents or persist learning data.
 - Public profile identity does not come from request parameters.
-- Internal peer credentials remain private.
+- Internal peer credentials remain private: caller credentials, the desktop capability, `Host`, cookies and forwarding headers are stripped. NARU receives only `VERTX_TO_NARU_TOKEN`.
+- The listener binds only the configured host (previously `listen(port)` bound 0.0.0.0).
+- Vert.x makes no application decisions (the earlier `/api/jobs` validation was removed).
 - Request and response bodies use backpressure-aware streams.
 - No unrestricted response-stream resume policy was retained.
 - NARU remains the source of replay and settlement.
@@ -322,6 +355,8 @@ Primary implementation:
 - [PublicResponseWriter.java](src/main/java/org/naruprof/vertx/adapter/PublicResponseWriter.java)
 - [NaruHttpClient.java](src/main/java/org/naruprof/vertx/client/NaruHttpClient.java)
 - [TwinHttpClient.java](src/main/java/org/naruprof/vertx/client/TwinHttpClient.java)
+- [PublicAccessPolicy.java](src/main/java/org/naruprof/vertx/adapter/PublicAccessPolicy.java)
+- [PeerHeaders.java](src/main/java/org/naruprof/vertx/client/PeerHeaders.java)
 - [DefaultPublicApplicationFacade.java](src/main/java/org/naruprof/vertx/service/DefaultPublicApplicationFacade.java)
 - [index.html](src/main/resources/demo/index.html)
 
@@ -329,7 +364,9 @@ Verification:
 
 - [VertxHttpServerTest.java](src/test/java/org/naruprof/vertx/adapter/VertxHttpServerTest.java)
 - [NaruHttpClientTest.java](src/test/java/org/naruprof/vertx/client/NaruHttpClientTest.java)
-- [TurnReattachmentFixtureTest.java](src/test/java/org/naruprof/vertx/adapter/TurnReattachmentFixtureTest.java)
+- [FacadeEndToEndTest.java](src/test/java/org/naruprof/vertx/FacadeEndToEndTest.java)
+- [PublicAccessPolicyTest.java](src/test/java/org/naruprof/vertx/adapter/PublicAccessPolicyTest.java)
+- [ScriptedNaruPeer.java](src/test/java/org/naruprof/vertx/fixture/ScriptedNaruPeer.java)
 - [ContractBoundaryTest.java](src/test/java/org/naruprof/vertx/architecture/ContractBoundaryTest.java)
 
 Authority documents:
@@ -358,25 +395,15 @@ Important: `SmartLifecycle.getPhase()` returns `Integer.MAX_VALUE`, so the HTTP 
 
 ### Configuration
 
-`VertxProperties` contains:
+`VertxProperties` contains host, port (0 = ephemeral), NARU and twin URLs, profile id, a `security` block (per-role tokens plus the original desktop/browser policy inputs), a `peers` block (pools, deadlines, breaker) and `demoEnabled`.
 
-- Public host.
-- Public port.
-- NARU HTTP base URL.
-- Twin HTTP base URL.
-- Profile identifier.
-- Twin credential.
+Environment variables use the contract names:
 
-Environment variables have the same names as the contract:
+- `VERTX_HOST`, `VERTX_PORT`, `NARU_HTTP_URL`, `TWIN_URL`, `NARUPROF_PROFILE_ID`
+- `GATEWAY_TO_VERTX_TOKEN`, `RENDERER_TO_VERTX_TOKEN`, `VERTX_TO_NARU_TOKEN`, `VERTX_TO_TWIN_TOKEN`
+- `LH_DESKTOP_API_SECRET`, `LH_DESKTOP_SERVER`, `LH_ALLOWED_HOSTS` (same meaning as in LearnHarness)
 
-- `VERTX_HOST`
-- `VERTX_PORT`
-- `NARU_HTTP_URL`
-- `TWIN_URL`
-- `NARUPROF_PROFILE_ID`
-- `VERTX_TO_TWIN_TOKEN`
-
-The private NARU credential is also kept outside the public path. The current source includes the token in configuration wiring, but the public API must never reflect it.
+Startup fails if the profile id or any token is missing. The `dev` profile supplies placeholders.
 
 ### Public route dispatch
 
@@ -391,15 +418,7 @@ Health routes are local and do not cross a peer boundary:
 
 `/api/naruprof/twin/summary` calls `facade.twinSummary()` instead of the generic NARU forward.
 
-`/api/jobs` performs a chat ID guard before forwarding:
-
-- Missing chat ID is `400`.
-- Invalid characters are `400`.
-- Valid chat ID enters `forward(...)`.
-
-`GET /api/chats/:id/stream` is explicit so reattachment never passes through accidental generic route behavior.
-
-Every remaining `/api/*` request calls `forward(...)`.
+Every `/api` request first passes `admit(...)`: correlation id, access log, then `PublicAccessPolicy` (401 without a service bearer, 403 with the original LearnHarness refusal text). Then it calls `forward(...)`, except the twin route. `/api/jobs` is forwarded like everything else: its 400/405 answers belong to NARU.
 
 ### Framework-independent request contract
 
@@ -554,12 +573,11 @@ The client parses exactly the six required summary fields and maps status/revisi
 
 ### Failure mapping
 
-`VertxHttpServer.writeFailure(...)` maps peer failures to public HTTP:
+NARU and twin failures are mapped separately:
 
-- `NOT_FOUND` → `404`.
-- `UNAVAILABLE` → `503`.
-- Other peer failures → `502`.
-- Unknown Java exceptions → `502 peer_failure`.
+- NARU, before headers: `UNAVAILABLE`/`DEADLINE_EXCEEDED` → `503 {"code":"naru_unavailable"}`; anything else → `502 {"code":"naru_bad_gateway"}`.
+- NARU, after headers: the connection is reset (the status cannot change).
+- Twin: `NOT_FOUND` → `404 {"code":"twin_missing"}`; unavailable/deadline/breaker open → `503 {"code":"twin_unavailable"}`; invalid answer or wrong profile → `502 {"code":"twin_invalid_response"}`.
 
 Before response headers, `NaruHttpClient` maps an unreachable peer to `UNAVAILABLE`.
 
@@ -652,13 +670,22 @@ This is why framework-independent contracts are safe shared-module dependencies.
 - Final settlement completes the stream.
 - Disconnect and reattachment chain behavior at the HTTP boundary.
 
-### Turn reattachment fixture test
+### End-to-end facade test
 
-`TurnReattachmentFixtureTest` proves:
+`FacadeEndToEndTest` (real server → facade → NARU client → `ScriptedNaruPeer`) proves:
 
-- Subscriber cancellation does not settle or abort the fixture turn.
-- Reattachment replay contains partial state.
-- Settlement is delivered exactly once.
+- The two-window disconnect/reattach milestone with exactly one settlement per window.
+- 409 overlap, binary and 204 pass-through.
+- A byte-exact relay across UTF-8 and `[DONE]` packet splits.
+- A reset after a mid-stream failure, and 503 `naru_unavailable` before headers.
+- Early-disconnect release, and no pool starvation with 12 long-lived streams.
+- Private-hop header hygiene.
+
+### Public access policy test
+
+`PublicAccessPolicyTest` covers the service bearer, renderer limits, the Host allow-list (localhost, IPv6, `LH_ALLOWED_HOSTS`), cross-site writes, the desktop capability (including the documents route) and the read-only twin route.
+
+(`TurnReattachmentFixtureTest` was removed. It exercised only its own in-test fake.)
 
 ### Public HTTP server test
 
@@ -668,8 +695,8 @@ This is why framework-independent contracts are safe shared-module dependencies.
 - Chat admission forwarding.
 - SSE headers and admission response preservation.
 - Stream reattachment forwarding.
-- `/api/jobs` validation.
-- `/demo` resource and static milestone content.
+- `/api/jobs` is forwarded unvalidated (NARU owns the outcome).
+- `/demo` resource and static milestone content, and that it is hidden unless enabled.
 
 ## 14. Likely interview questions
 
@@ -711,4 +738,4 @@ The browser text, partial events, settled answer, and `[DONE]` are static fixtur
 
 ### “What is not yet implemented?”
 
-The final full route inventory, explicit abort forwarding, authentication/trusted-origin checks, complete Twin/Ditto integration, Kong launcher, real renderer adaptation, and Electron integration remain outside the current milestone.
+The route-inventory contract suite, streaming upload limits, slow-socket tests, complete Twin/Ditto integration, Kong launcher, real renderer adaptation, and Electron integration remain outside the current milestone. See REVIEW.md §4.

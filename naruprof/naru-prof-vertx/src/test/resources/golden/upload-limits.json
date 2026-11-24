@@ -1,0 +1,51 @@
+[ {
+  "step" : "import small notes file",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"results\" : [ {\n    \"error\" : \"the extractor never submitted findings\",\n    \"filePath\" : \"notes.md\",\n    \"ok\" : false,\n    \"outcome\" : \"failed\",\n    \"requestIndex\" : 0,\n    \"stats\" : {\n      \"chains\" : 0,\n      \"nodes\" : 0\n    }\n  } ]\n}"
+}, {
+  "step" : "import no files 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"no files\",\n  \"results\" : [ ]\n}"
+}, {
+  "step" : "import body exactly at 26 MiB (file over 25 MB) 413",
+  "status" : 413,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Too big. Max 25 MB.\",\n  \"results\" : [ ]\n}"
+}, {
+  "step" : "import body 26 MiB + 1 413",
+  "status" : 413,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Import request is too large. Select fewer files.\",\n  \"results\" : [ ]\n}"
+}, {
+  "step" : "documents small upload",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Plugin is disabled or unavailable\"\n}"
+}, {
+  "step" : "documents body 26 MiB + 1",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Plugin is disabled or unavailable\"\n}"
+}, {
+  "step" : "subscriptions command exactly 16 KiB",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Unsupported control.\"\n}"
+}, {
+  "step" : "subscriptions command 16 KiB + 1 413",
+  "status" : 413,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Request too large.\"\n}"
+}, {
+  "step" : "custom-provider body exactly 64 KiB",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Custom configuration or credentials changed. Reload configuration and retry.\"\n}"
+}, {
+  "step" : "custom-provider body 64 KiB + 1 413",
+  "status" : 413,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Configuration body exceeds 64 KiB.\"\n}"
+} ]

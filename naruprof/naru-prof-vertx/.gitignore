@@ -13,3 +13,10 @@ learnharness/build/
 .env
 .env.*
 !.env.example
+
+# Pristine LearnHarness baseline used as the reference peer (rebuilt by scripts/reference-peer.sh)
+.reference/
+
+# LearnHarness local provider auth stores (runtime state, never committed)
+learnharness/auth.json
+learnharness/chatgpt-credentials.json

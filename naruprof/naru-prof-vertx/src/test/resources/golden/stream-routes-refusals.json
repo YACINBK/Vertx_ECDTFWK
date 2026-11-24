@@ -1,0 +1,56 @@
+[ {
+  "step" : "GET side-chats (empty)",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"answering\" : { },\n  \"threads\" : [ ]\n}"
+}, {
+  "step" : "GET side-chats unknown chat 404",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Unknown chat\"\n}"
+}, {
+  "step" : "POST side-chats empty body 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"text must be a non-empty string\"\n}"
+}, {
+  "step" : "POST side-chats without anchor 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"either threadId or anchor is required\"\n}"
+}, {
+  "step" : "POST side-chats anchor not a teaching segment 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"The source is not a teaching segment in this session\"\n}"
+}, {
+  "step" : "PATCH side-chats/[threadId] invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"open must be a boolean\"\n}"
+}, {
+  "step" : "PATCH side-chats/[threadId] unknown 404",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Unknown side thread\"\n}"
+}, {
+  "step" : "POST side-chats/[threadId]/stop none running 409",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"No side answer is running\"\n}"
+}, {
+  "step" : "POST steer unknown chat 404",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"unknown chat\"\n}"
+}, {
+  "step" : "POST steer invalid input 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"unknown input type: text\"\n}"
+}, {
+  "step" : "POST steer idle chat 409",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"no live turn to steer\"\n}"
+} ]
