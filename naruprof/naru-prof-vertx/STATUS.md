@@ -206,13 +206,16 @@ mvn -Preference test -Dreference.node=/home/yacin/.nvm/versions/node/v26.13.1/bi
 mvn -Preference test -Dgolden.update=true ... # only when the baseline intentionally changes
 ```
 
-Latest (2026-11-24): 11 reference tests, 5 consecutive green runs:
+Latest (2026-11-24): 14 reference tests, 5 consecutive green runs; Phase 2 complete:
 - core scenario, live turn, two-window milestone on the real baseline, window events;
 - 110-call inventory sweep;
-- stream routes: side chats as NDJSON, side stop, steer, 25 s heartbeat;
-- upload limits at the exact limit and limit+1.
+- stream routes;
+- upload limits (all five source limits) at the exact limit and limit+1;
+- binary/assets, byte-identical;
+- settings and configuration (44 steps);
+- graph, activity and plugins (31 steps).
 
-Default `mvn test`: 61 tests, 5 consecutive green runs. Golden files: `src/test/resources/golden/` (5).
+Default `mvn test`: 61 tests, 5 consecutive green runs. Golden files: `src/test/resources/golden/` (8), with ids, times, ports, peer paths and build-specific digests masked.
 
 Upload bounds: see PLAN.md Phase 2 group 2 (`UploadLimits`, `upload-refusal-grace`, `naru-keep-alive-timeout`).
 

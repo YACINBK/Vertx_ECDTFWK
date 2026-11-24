@@ -263,7 +263,7 @@ public final class VertxHttpServer implements SmartLifecycle {
             return;
         }
         bound.headers().forEach(response::putHeader);
-        json(response, 413, bound.refusal());
+        json(response, bound.status(), bound.refusal());
     }
 
     /**

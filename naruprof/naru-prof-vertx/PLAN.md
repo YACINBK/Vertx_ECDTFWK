@@ -70,7 +70,39 @@ Original Phase 1 scope:
 - **Exit:** the core routes are green through Vert.x vs peer B: chats CRUD, `POST /api/chat` (200 / 409 / 503 missing models),
   `GET /api/chats/{id}/stream`, `POST /api/activity/abort`, `GET /api/events`.
 
-### Phase 2: Full route inventory and upload bounds (L): **groups 1–2 DONE 2026-11-24**, groups 3–5 open
+### Phase 2: Full route inventory and upload bounds (L): **DONE 2026-11-24** (all 5 groups)
+
+**Group 3: binary and assets.** `ReferenceBinaryRoutesTest`, 15 steps byte-identical through Vert.x:
+- plugin assets, including a 382 KB built worker file that matches the file on disk, and HEAD;
+- escaped-slash and escaped-traversal catch-all paths, which the source refuses with 400/405 and Vert.x relays unchanged;
+- the Markdown export, whose Unicode title becomes the attachment filename;
+- the image-snapshot refusals.
+
+**Group 4: settings and configuration.** `ReferenceSettingsRoutesTest`, 44 steps identical:
+- keys (refusals only), the STT no-key 503, models;
+- all 9 settings sections, each written back with its current value;
+- prompt overrides, including a segment with an escaped slash that the source decodes a second time;
+- themes, subscriptions and Claude Code, where the handler-level origin checks pass through Vert.x because the original context is carried;
+- the custom provider: stale 409, 415, disconnect.
+
+Safety: no provider or Deepgram key is ever saved, so no external call is possible.
+
+**Group 5: graph, activity and plugins.** `ReferenceGraphActivityPluginsTest`, 31 steps identical:
+- graph reads and writes, a notes import, then source listing and deletion;
+- activity and abort, search;
+- the plugin catalog, enable/disable and call;
+- the documents route's explicit method handling (OPTIONS 204, GET 405).
+
+It runs without a model so the background extraction settles identically on both baselines.
+
+**Fifth upload limit found:** `/api/graph/sources` (64 KiB, answered **400** as an input error). A full scan of the source's bounded readers shows exactly five; `UploadLimits` now has all five, each with its own status, and baseline parity covers the exact limit and limit+1.
+
+Still open after Phase 2, needing scripted scenarios beyond Vert.x's own concerns:
+- the image-snapshot *success* path (minted only by the teacher-phase `show_image` tool);
+- the documents 26 MiB bound on the baseline (no core plugin has document conversion enabled);
+- graph content from a real extraction, and the desktop attached-path import (integration with NARU).
+
+
 
 **Group 1: streams.** `ReferenceStreamRoutesTest` (5 tests) runs against the baseline directly and through Vert.x:
 - side-chat and steer refusals, with identical answers (golden `stream-routes-refusals.json`);

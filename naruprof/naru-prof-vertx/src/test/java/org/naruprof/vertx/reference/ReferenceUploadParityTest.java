@@ -66,7 +66,9 @@ class ReferenceUploadParityTest {
                 new Step("subscriptions command exactly 16 KiB", t -> subscriptions(t, 16_384)),
                 new Step("subscriptions command 16 KiB + 1 413", t -> subscriptions(t, 16_385)),
                 new Step("custom-provider body exactly 64 KiB", t -> customProvider(t, 64 * 1024)),
-                new Step("custom-provider body 64 KiB + 1 413", t -> customProvider(t, 64 * 1024 + 1)));
+                new Step("custom-provider body 64 KiB + 1 413", t -> customProvider(t, 64 * 1024 + 1)),
+                new Step("graph sources body exactly 64 KiB", t -> sources(t, 64 * 1024)),
+                new Step("graph sources body 64 KiB + 1 400", t -> sources(t, 64 * 1024 + 1)));
 
         List<String> mismatches = new ArrayList<>();
         JsonArray transcript = new JsonArray();
@@ -123,6 +125,13 @@ class ReferenceUploadParityTest {
         assertThat(body.length()).isEqualTo(size);
         return target.callBytes(HttpMethod.POST, "/api/subscriptions", "application/json", body,
                 "Origin", target.origin(), "Sec-Fetch-Site", "same-origin", "x-learnharness-subscriptions", "1");
+    }
+
+    private static HttpTarget.Reply sources(HttpTarget target, int size) {
+        Buffer body = paddedJson(size, "\"sourceIds\":[],\"folderIds\":[],\"deleteSessions\":false,");
+        assertThat(body.length()).isEqualTo(size);
+        return target.callBytes(HttpMethod.DELETE, "/api/graph/sources", "application/json", body,
+                "Origin", target.origin());
     }
 
     private static HttpTarget.Reply customProvider(HttpTarget target, int size) {

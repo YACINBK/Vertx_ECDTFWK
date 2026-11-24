@@ -76,6 +76,40 @@ public final class HttpTarget {
         return result.orTimeout(60, TimeUnit.SECONDS).join();
     }
 
+    /** Exact bytes and selected headers, for binary/asset comparisons (no text decoding). */
+    public RawReply callRaw(HttpMethod method, String uri) {
+        CompletableFuture<RawReply> result = new CompletableFuture<>();
+        client.request(options(method, uri))
+                .compose(request -> request.send())
+                .compose(response -> response.body().map(payload -> {
+                    Map<String, String> picked = new java.util.TreeMap<>();
+                    for (String name : RAW_HEADERS) {
+                        String value = response.getHeader(name);
+                        if (value != null) {
+                            picked.put(name, value);
+                        }
+                    }
+                    return new RawReply(response.statusCode(), picked, payload.getBytes());
+                }))
+                .onSuccess(result::complete)
+                .onFailure(result::completeExceptionally);
+        return result.orTimeout(30, TimeUnit.SECONDS).join();
+    }
+
+    private static final List<String> RAW_HEADERS = List.of("content-type", "content-length", "cache-control",
+            "content-disposition", "x-content-type-options", "transfer-encoding");
+
+    public record RawReply(int status, Map<String, String> headers, byte[] body) {
+        public String sha256() {
+            try {
+                return java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(body));
+            } catch (java.security.NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
+    }
+
     /** Opens a streamed GET (SSE) and returns a live view of it. */
     public Stream open(String uri) {
         return open(HttpMethod.GET, uri, null);

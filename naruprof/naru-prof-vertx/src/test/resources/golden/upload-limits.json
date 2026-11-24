@@ -48,4 +48,14 @@
   "status" : 413,
   "mediaType" : "application/json",
   "body" : "{\n  \"error\" : \"Configuration body exceeds 64 KiB.\"\n}"
+}, {
+  "step" : "graph sources body exactly 64 KiB",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"code\" : \"invalid_source_deletion\",\n  \"error\" : \"Select at least one source or folder.\"\n}"
+}, {
+  "step" : "graph sources body 64 KiB + 1 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Source organization request is too large.\"\n}"
 } ]
