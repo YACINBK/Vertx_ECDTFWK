@@ -20,3 +20,6 @@ learnharness/build/
 # LearnHarness local provider auth stores (runtime state, never committed)
 learnharness/auth.json
 learnharness/chatgpt-credentials.json
+
+# Evidence run logs are regenerated per run; the JSON and screenshots are the evidence.
+evidence/**/*.log

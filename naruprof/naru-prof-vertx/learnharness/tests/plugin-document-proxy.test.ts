@@ -23,11 +23,15 @@ function proxyMatches(path: string): boolean {
 	return matches(url);
 }
 
-it("Proxy excludes only the exact document endpoint, optional trailing slash and query, including encoded valid IDs", () => {
+// NaruProf: inverted. The original exempted this endpoint so the renderer's own converter could
+// stream uploads without Proxy's body clone. Conversion is now NARU's, reached through the Vert.x
+// facade (which streams with the source's 26 MiB bound); the renderer must refuse the endpoint
+// like every other /api route, including its encoded variants.
+it("NaruProf renderer Proxy covers the document endpoint, optional trailing slash and query, including encoded valid IDs", () => {
 	for (const path of [
 		documentPath, `${documentPath}/`, `${documentPath}?request=1`, `${documentPath}/?request=1`,
 		"/api/plugins/document%2Done/documents/markdown", "/api/plugins/%64ocument-one/documents/markdown/",
-	]) assert.equal(proxyMatches(path), false, path);
+	]) assert.equal(proxyMatches(path), true, path);
 });
 
 it("Proxy retains API roots, siblings, endpoint lookalikes and all other API routes", () => {
@@ -76,24 +80,24 @@ it("installed Next forced-clone control demonstrates the previous oversized-epil
 	assert.equal(warning.mock.callCount(), 1, "Next warns and silently shortens rather than refusing the body");
 });
 
-for (const declaredLength of [undefined, "1"]) it(`current Proxy config preserves actual-byte rejection with ${declaredLength ? "lying" : "no"} Content-Length`, async t => {
-	t.mock.method(console, "warn", () => {});
-	const { request, actualBytes, cloned } = await uploadThroughNext(`${documentPath}/?request=1`, true, undefined, declaredLength);
-	assert.ok(actualBytes > MAX_DOCUMENT_BODY_BYTES);
-	assert.equal(request.headers.get("content-length"), declaredLength ?? null);
-	await assert.rejects(createPluginDocumentConverter().convert(request, new AbortController().signal), (error: unknown) => {
-		assert.equal((error as { status?: number }).status, 413);
-		assert.match((error as Error).message, /26 MiB/);
-		return true;
+// NaruProf: replaces the three "current Proxy config ... convertible/rejection" tests, which
+// characterised conversion running inside the renderer. Their guarantees (no truncation, actual-byte
+// 26 MiB rejection, streamed conversion) now belong to the Vert.x -> NARU path (Vert.x:
+// UploadBoundsTest, ReferenceUploadParityTest). In the renderer the upload must be refused before a
+// single body byte is read, so no converter, clone or legacy handler can run.
+for (const declaredLength of [undefined, "1"]) it(`NaruProf renderer refuses a document upload before reading its body (${declaredLength ? "lying" : "no"} Content-Length)`, () => {
+	let pulled = 0;
+	const body = new ReadableStream<Uint8Array>({
+		pull(controller) { pulled++; controller.enqueue(new Uint8Array(1024)); },
 	});
-	assert.equal(cloned, false, "the endpoint must bypass Proxy execution, not merely skip auth inside Proxy");
-});
-
-it("current Proxy config leaves a valid no-Content-Length multipart document convertible without cloning", async () => {
-	const { request, cloned } = await uploadThroughNext(documentPath, false);
-	assert.equal(request.headers.has("content-length"), false);
-	assert.deepEqual(await createPluginDocumentConverter().convert(request, new AbortController().signal), result);
-	assert.equal(cloned, false);
+	const headers = new Headers({ "content-type": "multipart/form-data; boundary=x" });
+	if (declaredLength) headers.set("content-length", declaredLength);
+	const init = { method: "POST", headers, body, duplex: "half" };
+	const response = proxy(new NextRequest(new URL(documentPath, origin), init as unknown as ConstructorParameters<typeof NextRequest>[1]));
+	assert.equal(response.status, 404);
+	assert.equal(response.headers.get("x-middleware-next"), null);
+	assert.equal(pulled <= 1, true, "the refusal must not consume the upload (at most the stream's initial prefetch)");
+	assert.equal(body.locked, false, "the refusal must not take a reader on the body");
 });
 
 const methods = ["POST", "GET", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;

@@ -150,7 +150,35 @@ In risk order, each with peer-B parity, scripted edge cases and a golden file:
 - Graceful shutdown drains streams within a bound.
 - **Exit:** NARU-down / twin-down / both-down keep the documented status codes; a twin outage never touches learning routes.
 
-### Phase 5: Renderer adaptation (L)
+### Phase 5: Renderer adaptation (L): **core DONE 2026-11-24**
+
+Delivered in `learnharness/` (10 files changed and 3 new vs the pristine baseline):
+- `lib/facade-reads.ts`: the four entry points read through Vert.x with `RENDERER_TO_VERTX_TOKEN`. Each value is the same one the pages read in-process (`GET /api/settings` → settings record; settings + `GET /api/themes` → theme boot via the same `src/core` functions; `GET /api/chats/{id}` → record + `turnInFlight`/`compacting`/`turnError`). No contract change: these are the existing routes the renderer credential is limited to.
+- `app/layout.tsx` (falls back to the Default theme if the facade is down, so the error page still renders), `app/page.tsx`, `app/chat/new/page.tsx`, `app/chat/[id]/page.tsx` (404 → `notFound()`).
+- `instrumentation.ts`: it **no longer starts the legacy plugin host** in the renderer (it used to run a second backend inside the renderer). Backend plugins are NARU's.
+- `proxy.ts`: refuses **all** `/api` (including the documents route the original exempted) with 404, after first applying the original policy unchanged (defence in depth: refused callers still get the original 403).
+- `eslint.config.mjs`: an import-law zone forbids src/server, store and agent in pages, `lib`, the proxy and instrumentation (only the pure `desktop-access.ts` policy is allowed). Mutation-checked.
+- Tests: the 9 named suites pass, 156/156. In the full suite (5326 tests) the only failures are pre-existing ones that fail identically on the untouched baseline (environmental). 6 assertions were adapted where the original asserted the old boundary (an `/api` request passed through to a renderer handler, or the documents-route Proxy exemption); each adapted test fails against the original `proxy.ts` (verified).
+
+Evidence (`scripts/naruprof-renderer-evidence.mjs`; output in `evidence/phase5/`): Electron's Chromium driven by Puppeteer under xvfb, with the browser going through a single-origin stand-in to Vert.x and the NARU stand-in, and the renderer's legacy data directory **unreadable (000)** for the whole run. 14 checks, 5 consecutive green runs:
+- SSR first-paint dark theme (class and inline variables);
+- direct navigation;
+- unknown chat 404;
+- the renderer refusing `/api`;
+- the open window showing the first streamed frame **before** completion, then the settled answer;
+- a reload showing exactly one copy;
+- the client hydrating through the facade;
+- the legacy directory never written.
+
+Before/after render timings are recorded: median about 6 ms → about 13–15 ms (two extra local hops).
+
+Open in Phase 5:
+- pending plugin question → submit → reload evidence (needs a scripted plugin-question lesson);
+- renderer-only actions evidence;
+- the Next.js advisory decision for the shipped renderer (§5);
+- the renderer is not yet tracked in git (see below).
+
+Original Phase 5 scope:
 *Can start right after Phase 1 and interleave with Phase 2.*
 - `lib/facade-reads.ts` (`server-only`): typed reads via `VERTX_URL` + `RENDERER_TO_VERTX_TOKEN`.
   - `app/layout.tsx`: `/api/settings` + `/api/themes` → theme boot via `src/core`.

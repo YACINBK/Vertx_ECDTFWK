@@ -1,5 +1,5 @@
 import { NewSession } from "@/components/new-session";
-import { readSettingsRecord } from "@/src/server";
+import { readSettingsRecord } from "@/lib/facade-reads";
 import { slotsConfigured } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +20,10 @@ export default async function NewSessionPage({
 }: {
 	searchParams: Promise<{ mode?: string }>;
 }) {
-	const { mode } = await searchParams;
+	const [{ mode }, record] = await Promise.all([searchParams, readSettingsRecord()]);
 	return (
 		<NewSession
-			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
+			initialConfigured={slotsConfigured(record?.models)}
 			mode={mode === "practice" ? "practice" : "teach"}
 		/>
 	);

@@ -1,0 +1,107 @@
+{
+	"startedAt": "2026-11-24T19:25:41.420Z",
+	"checks": [
+		{
+			"name": "model configured through the single origin",
+			"ok": true
+		},
+		{
+			"name": "appearance set to the dark theme \"catppuccin-frappe\"",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "home SSR 200 with the dark theme class on <html> (first paint)",
+			"ok": true,
+			"htmlTag": "<html lang=\"en\" class=\"dark seOt1q_variable fFk80G_variable\" style=\"--background:#303446;--foreground:#c6d0f5;--card:#414559;--card-foreground:#c6d0f5;--popover:#414559;--popover-foreground:#c6d0f5;--primary:#c6d0f5;--primary-foreground:#303446;--secondary:#414559;--secondary-foreground:#c6d0f5;--mu"
+		},
+		{
+			"name": "home SSR carries theme CSS variables inline (no wrong first frame)",
+			"ok": true
+		},
+		{
+			"name": "direct navigation to /chat/{id} renders via the facade",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "direct navigation to an unknown chat is a 404",
+			"ok": true,
+			"status": 404
+		},
+		{
+			"name": "the renderer itself refuses /api (no legacy handler runs)",
+			"ok": true,
+			"status": 404,
+			"body": "{\"error\":\"The application API is served by the NaruProf facade, not by the renderer.\"}"
+		},
+		{
+			"name": "browser first paint uses the dark theme class",
+			"ok": true,
+			"htmlClass": "dark seOt1q_variable fFk80G_variable",
+			"background": "rgb(48, 52, 70)"
+		},
+		{
+			"name": "turn admitted through the facade",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "the open window shows the first streamed frame before completion",
+			"ok": true
+		},
+		{
+			"name": "the open window shows the settled answer",
+			"ok": true
+		},
+		{
+			"name": "reload (direct navigation) shows exactly one copy of the settled answer",
+			"ok": true,
+			"copies": 1
+		},
+		{
+			"name": "after hydration the reloaded window shows the configured model",
+			"ok": true
+		},
+		{
+			"name": "the renderer never wrote to its legacy data directory",
+			"ok": true,
+			"entries": []
+		}
+	],
+	"legacyDataDir": {
+		"mode": "000"
+	},
+	"ports": {
+		"naru": 34527,
+		"vertx": 43181,
+		"renderer": 34933,
+		"origin": "http://127.0.0.1:44295"
+	},
+	"renderTimings": {
+		"note": "before = original monolith (reads its own store); after = NaruProf renderer via the Vert.x facade through the single origin; same machine, same data",
+		"home": {
+			"before": {
+				"medianMs": 6.6,
+				"p95Ms": 10.2
+			},
+			"after": {
+				"medianMs": 15.3,
+				"p95Ms": 25
+			}
+		},
+		"chatDirectNavigation": {
+			"before": {
+				"medianMs": 6,
+				"p95Ms": 10
+			},
+			"after": {
+				"medianMs": 12.9,
+				"p95Ms": 15.2
+			}
+		}
+	},
+	"subscribedBeforeAdmission": true,
+	"finishedAt": "2026-11-24T19:25:47.291Z",
+	"passed": true
+}

@@ -219,6 +219,15 @@ Default `mvn test`: 61 tests, 5 consecutive green runs. Golden files: `src/test/
 
 Upload bounds: see PLAN.md Phase 2 group 2 (`UploadLimits`, `upload-refusal-grace`, `naru-keep-alive-timeout`).
 
+## 5b. Renderer (Phase 5)
+
+The renderer (`learnharness/`) reads only through the Vert.x facade; see PLAN.md Phase 5. End-to-end evidence:
+
+```bash
+cd learnharness && npm run build    # once (plugins:setup first on a fresh checkout)
+JAVA_HOME=… MAVEN_BIN=…/mvn xvfb-run -a node scripts/naruprof-renderer-evidence.mjs   # → ../evidence/phase5
+```
+
 ## 6. Launching the static demo
 
 Only the Vert.x module is needed for the static demo. The base configuration fails closed without credentials, so local runs use the `dev` profile (placeholder credentials, demo enabled):

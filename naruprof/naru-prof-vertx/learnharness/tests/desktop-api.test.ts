@@ -61,7 +61,11 @@ test("all methods fail closed for desktop missing/wrong secret; API-only matcher
 		process.env.LH_DESKTOP_API_SECRET = secret;
 		for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]) {
 			assert.equal(proxy(new NextRequest(origin + "/api/settings", { method })).status, 403);
-			assert.equal(proxy(new NextRequest(origin + "/api/settings", { method, headers: { [HEADER]: secret } })).headers.get("x-middleware-next"), "1");
+			// NaruProf: admitted by the policy, then refused by the renderer (the API is served by the
+			// Vert.x facade); never passed to a renderer handler.
+			const admitted = proxy(new NextRequest(origin + "/api/settings", { method, headers: { [HEADER]: secret } }));
+			assert.equal(admitted.headers.get("x-middleware-next"), null);
+			assert.equal(admitted.status, 404);
 		}
 	} finally {
 		if (originalMarker === undefined) delete process.env.LH_DESKTOP_SERVER; else process.env.LH_DESKTOP_SERVER = originalMarker;

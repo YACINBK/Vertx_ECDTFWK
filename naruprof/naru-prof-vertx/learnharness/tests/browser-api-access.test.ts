@@ -92,6 +92,12 @@ describe("browser-only cross-site check", () => {
 	});
 });
 
+/** NaruProf: the renderer refuses an admitted /api request instead of running its handler. */
+function assertServedByFacade(response: Response) {
+	assert.equal(response.headers.get("x-middleware-next"), null);
+	assert.equal(response.status, 404);
+}
+
 describe("proxy", () => {
 	it("applies the browser checks only when there is no desktop secret", () => {
 		assert.equal(browserOnlyMode({}), true);
@@ -105,14 +111,16 @@ describe("proxy", () => {
 			assert.equal(csrf.status, 403);
 			assert.equal(proxy(new NextRequest("http://rebind.attacker.example:3000/api/settings")).status, 403);
 			const ok = proxy(new NextRequest("http://localhost:3000/api/chats", { method: "POST", headers: { origin: "http://localhost:3000", "sec-fetch-site": "same-origin" } }));
-			assert.equal(ok.headers.get("x-middleware-next"), "1");
+			// NaruProf: an admitted request is no longer passed to a renderer handler; the API is
+			// served by the Vert.x facade (which applies this same policy at the public boundary).
+			assertServedByFacade(ok);
 		});
 	});
 
 	it("keeps the desktop path unchanged: the secret decides, not Host or Origin", () => {
 		withEnv({ LH_DESKTOP_SERVER: "1", LH_DESKTOP_API_SECRET: secret, LH_ALLOWED_HOSTS: undefined }, () => {
 			const viaGateway = proxy(new NextRequest("http://mymac.local:4747/api/chats", { method: "POST", headers: { "x-learnharness-desktop": secret } }));
-			assert.equal(viaGateway.headers.get("x-middleware-next"), "1");
+			assertServedByFacade(viaGateway); // NaruProf: admitted by the policy, served by the facade
 			assert.equal(proxy(new NextRequest("http://127.0.0.1:3000/api/chats", { method: "POST" })).status, 403);
 		});
 	});

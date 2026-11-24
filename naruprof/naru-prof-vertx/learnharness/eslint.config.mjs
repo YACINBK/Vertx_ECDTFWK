@@ -55,6 +55,25 @@ export default defineConfig([
 								"app/ (transport + server components) imports ONLY the barrels: `@/src/core` and `@/src/server` (architecture: docs/architecture.md).",
 						},
 						{
+							// NaruProf renderer: pages/layouts, lib/, the proxy and instrumentation
+							// read through the Vert.x facade (lib/facade-reads.ts), never the legacy
+							// backend. app/api keeps its imports: those handlers are the compatibility
+							// baseline and never run in the renderer (proxy.ts refuses /api).
+							target: ["./app/!(api)/**/*", "./app/*.{ts,tsx}", "./lib/**/*", "./proxy.ts", "./instrumentation.ts"],
+							from: "./src/server",
+							// The one exception: the original pure access-policy module (no store, no
+							// agent), applied by proxy.ts as defence in depth before refusing /api.
+							except: ["./desktop-access.ts"],
+							message:
+								"NaruProf renderer: server-rendered code reads through the Vert.x facade (`@/lib/facade-reads`), never the legacy backend (src/server).",
+						},
+						{
+							target: ["./app/!(api)/**/*", "./app/*.{ts,tsx}", "./lib/**/*", "./proxy.ts", "./instrumentation.ts"],
+							from: ["./src/store", "./src/agent"],
+							message:
+								"NaruProf renderer: server-rendered code never touches the legacy store or agent.",
+						},
+						{
 							target: "./src/core",
 							from: ["./src/agent", "./src/server", "./src/store"],
 							message:

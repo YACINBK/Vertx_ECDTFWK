@@ -9,7 +9,8 @@ import { ServerEventsProvider } from "@/components/server-events";
 import { AppearanceProvider } from "@/components/settings/appearance";
 import UpdateBanner from "@/components/update-banner";
 import { PluginsProvider } from "@/components/plugins";
-import { readThemeBoot } from "@/src/server";
+import { effectiveColors, resolveTheme, themeVars } from "@/src/core";
+import { readThemeBoot, type ThemeBoot } from "@/lib/facade-reads";
 
 // Chrome = JetBrains Mono, teaching prose = Source Sans 3, titles = CMU
 // Serif (the bundled lh-cmu @font-face in globals.css — no CDN).
@@ -27,7 +28,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 	// record and the theme files are per-machine disk state — without it a
 	// prerendered route (settings) would bake the BUILD machine's record.
 	await connection();
-	const { appearance, theme, vars } = readThemeBoot();
+	// NaruProf: read through the Vert.x facade. If it cannot answer, render the Default theme
+	// rather than failing every page (including the error page) at the layout.
+	const { appearance, theme, vars } = await readThemeBoot().catch((error: unknown): ThemeBoot => {
+		console.error("[naruprof] theme boot unavailable, using the Default theme:", error);
+		const fallback = resolveTheme(undefined); // the Default theme, as for a missing record
+		return { appearance: undefined, theme: fallback, vars: themeVars(effectiveColors(fallback, undefined), fallback.mode) };
+	});
 	return (
 		<html
 			lang="en"
