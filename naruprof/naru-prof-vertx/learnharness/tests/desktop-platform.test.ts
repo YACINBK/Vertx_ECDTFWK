@@ -67,6 +67,8 @@ describe("desktop development startup", () => {
 			require: (id: string) => {
 				if (id === "electron") return electron;
 				if (id === "node:fs") return { mkdirSync() {}, appendFileSync() {} };
+				// NaruProf: the post-readiness facade read stays offline in this unit test.
+				if (id === "./launcher.cjs") return { ...mainRequire(id), readJson: async () => null };
 				if (id === "./dev-server-readiness.cjs") return { waitForDevServer: (url: string, options: { signal: AbortSignal }) => {
 					assert.equal(url, devUrl);
 					assert.equal(options.signal.aborted, false);
@@ -75,7 +77,7 @@ describe("desktop development startup", () => {
 				return mainRequire(id);
 			},
 			process: { platform: "linux", argv: [], env: { LH_DEV_URL: devUrl }, on() {} },
-			AbortController,
+			AbortController, URL,
 			__dirname: dirname(mainFile),
 		};
 		runInNewContext(mainSource, context, { filename: mainFile });
@@ -107,7 +109,8 @@ describe("desktop appearance boot and IPC", () => {
 		}
 		const nativeTheme = { themeSource: "system" };
 		const chrome = mainRequire("./appearance-chrome.cjs");
-		let bootDirectory: string | undefined;
+		// NaruProf: the boot appearance comes through the facade (GET /api/settings, /api/themes).
+		const facadeReads: string[] = [];
 		const context = {
 			require: (id: string) => {
 				if (id === "electron") return {
@@ -119,8 +122,10 @@ describe("desktop appearance boot and IPC", () => {
 					session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
 				};
 				if (id === "node:fs") return { mkdirSync() {}, appendFileSync() {} };
-				if (id === "./appearance-chrome.cjs") return { ...chrome, readAppearance: (directory: string) => {
-					bootDirectory = directory; return { mode: "light", background: "#faf9f5" };
+				if (id === "./appearance-chrome.cjs") return chrome;
+				if (id === "./launcher.cjs") return { ...mainRequire(id), readJson: async (readOrigin: string, pathname: string) => {
+					facadeReads.push(readOrigin + pathname);
+					return pathname === "/api/settings" ? { settings: { appearance: { theme: "ivory" } } } : { themes: [] };
 				} };
 				if (id === "./dev-server-readiness.cjs") return { waitForDevServer: async () => {} };
 				return mainRequire(id);
@@ -130,7 +135,7 @@ describe("desktop appearance boot and IPC", () => {
 		};
 		runInNewContext(mainSource, context, { filename: mainFile });
 		await runInNewContext("main()", context);
-		assert.equal(bootDirectory, "/fixture/server-data");
+		assert.deepEqual(facadeReads.sort(), [`${origin}/api/settings`, `${origin}/api/themes`]);
 		assert.equal(nativeTheme.themeSource, "light");
 		const win = windows[0]!;
 		assert.equal(win.options.backgroundColor, "#faf9f5");

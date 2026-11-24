@@ -41,15 +41,15 @@ function serverDataDir({ devUrl, env, packagedDataDir, repoRoot }) {
 	return env.LH_DATA_DIR ? path.resolve(env.LH_DATA_DIR) : path.join(repoRoot, "data");
 }
 
-function readAppearance(dataDir) {
-	let a;
-	try { a = JSON.parse(fs.readFileSync(path.join(dataDir, "settings.json"), "utf8"))?.appearance; }
-	catch { /* absent/corrupt record = factory */ }
+/** The one resolution rule, shared by the file reader and the facade reader: the record's
+ * appearance `a`, and `customFor(id)` returning the selected custom theme document (or throwing /
+ * returning nothing when it is missing). */
+function resolveAppearance(a, customFor) {
 	const id = typeof a?.theme === "string" ? a.theme : undefined;
 	let theme = Object.hasOwn(PRESET_APPEARANCE, id) ? PRESET_APPEARANCE[id] : PRESET_APPEARANCE.default;
 	if (typeof id === "string" && id.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && !Object.hasOwn(PRESET_APPEARANCE, id)) {
 		try {
-			const custom = JSON.parse(fs.readFileSync(path.join(dataDir, "themes", `${id}.json`), "utf8"));
+			const custom = customFor(id);
 			// Match the data-only core parser: malformed files render Default,
 			// including files with a valid background but an invalid other ink.
 			if (typeof custom?.name === "string" && custom.name.trim() && /[a-z0-9]/i.test(custom.name.normalize("NFD")) &&
@@ -60,6 +60,21 @@ function readAppearance(dataDir) {
 		} catch { /* missing/invalid selected file = Default */ }
 	}
 	return { mode: theme.mode, background: normalizeAppearance(a).background ?? theme.background };
+}
+
+function readAppearance(dataDir) {
+	let a;
+	try { a = JSON.parse(fs.readFileSync(path.join(dataDir, "settings.json"), "utf8"))?.appearance; }
+	catch { /* absent/corrupt record = factory */ }
+	return resolveAppearance(a, (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "themes", `${id}.json`), "utf8")));
+}
+
+/** NaruProf: the same projection from the facade's documents (GET /api/settings → {settings},
+ * GET /api/themes → {themes}); null documents (facade unreadable) give the factory appearance. */
+function appearanceFromFacade(settingsBody, themesBody) {
+	const a = settingsBody?.settings?.appearance;
+	const themes = Array.isArray(themesBody?.themes) ? themesBody.themes : [];
+	return resolveAppearance(a, (id) => themes.find((theme) => theme?.id === id && theme?.builtin !== true));
 }
 
 function luminance(hex) {
@@ -79,4 +94,4 @@ function chromeColors(appearance) {
 	return { color, symbolColor: contrast("#e5e5e5") > contrast("#1a1a1a") ? "#e5e5e5" : "#1a1a1a" };
 }
 
-module.exports = { PRESET_APPEARANCE, COLOR_KEYS, normalizeAppearance, themeSourceFor, serverDataDir, readAppearance, chromeColors };
+module.exports = { PRESET_APPEARANCE, COLOR_KEYS, normalizeAppearance, themeSourceFor, serverDataDir, readAppearance, appearanceFromFacade, chromeColors };

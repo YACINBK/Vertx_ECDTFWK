@@ -13,6 +13,9 @@ const mainFile = fileURLToPath(new URL("../electron/main.cjs", import.meta.url))
 const mainSource = readFileSync(mainFile, "utf8");
 const mainRequire = createRequire(mainFile);
 
+/** NaruProf: the preference is now an asynchronous facade read; let queued checks finish. */
+const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+
 function fixture({ packaged = true, updaterMissing = false } = {}) {
 	let settings: string | Error = JSON.stringify({ version: 1, general: { autoUpdate: true } });
 	const settingsReads: string[] = [];
@@ -95,22 +98,29 @@ function fixture({ packaged = true, updaterMissing = false } = {}) {
 				if (updaterMissing) throw new Error("missing updater");
 				return { autoUpdater: updater };
 			}
-			if (id === "node:fs") return {
-				readFileSync: (file: string) => {
-					settingsReads.push(file);
-					if (settings instanceof Error) throw settings;
-					return settings;
-				}, mkdirSync() {}, appendFileSync() {},
-			};
+			// NaruProf: the preference is read through the facade (GET /api/settings); an unreadable
+			// or non-JSON record reaches main as null, exactly like a missing/corrupt file did.
+			if (id === "./launcher.cjs") return { ...mainRequire(id), readJson: async (_origin: string, pathname: string) => {
+				if (pathname !== "/api/settings") return { themes: [] };
+				settingsReads.push(pathname);
+				if (settings instanceof Error) return null;
+				try { return { settings: JSON.parse(settings) }; } catch { return null; }
+			} };
+			if (id === "node:fs") return { mkdirSync() {}, appendFileSync() {} };
 			return mainRequire(id);
 		},
 		process: { argv: [], env: { LH_DEV_URL: "http://127.0.0.1:9000" }, platform: "darwin", on() {} },
 		__dirname: path.dirname(mainFile), URL, AbortController,
 		setInterval: (callback: () => void, delay: number) => intervals.push({ callback, delay }),
 		setTimeout() {},
-		fixtureChild: { kill: (signal: string) => order.push(signal) },
+		fixtureChild: Object.assign(new EventEmitter(), {
+			exitCode: null, signalCode: null,
+			kill(this: EventEmitter, signal: string) { order.push(signal); queueMicrotask(() => this.emit("exit", null, signal)); },
+		}),
 	});
 	runInContext(mainSource, context, { filename: mainFile });
+	// NaruProf: checks run against the application origin main() establishes after readiness.
+	runInContext('appOrigin = "http://127.0.0.1:9000"', context);
 	const run = (code: string) => runInContext(code, context);
 	return {
 		run, updater, windows, intervals, handles, settingsReads, order, app,
@@ -119,7 +129,7 @@ function fixture({ packaged = true, updaterMissing = false } = {}) {
 		setEnumerationFailure: (value: boolean) => { enumerationFails = value; },
 		window: () => new FakeWindow(),
 		state: () => JSON.parse(JSON.stringify(run("updateState"))),
-		check: async (manual = false) => { run(`checkForUpdates({ manual: ${manual} })`); await Promise.resolve(); await Promise.resolve(); },
+		check: async (manual = false) => { await run(`checkForUpdates({ manual: ${manual} })`); await Promise.resolve(); await Promise.resolve(); },
 		menuCheck: () => menu[0]!.submenu!.find(item => item.label === "Check for Updates…")!.click!(),
 	};
 }
@@ -131,7 +141,7 @@ describe("automatic-update preference gate", () => {
 		f.run("setupAutoUpdater()");
 		await f.check();
 		assert.equal(f.updater.checks, 0);
-		assert.deepEqual(f.settingsReads, ["/fixture/custom-user-data-dev/data/settings.json"]);
+		assert.deepEqual(f.settingsReads, ["/api/settings"]);
 		await f.check(true);
 		assert.equal(f.updater.checks, 1);
 		assert.equal(f.settingsReads.length, 1);
@@ -232,7 +242,8 @@ describe("status observation never controls the updater", () => {
 		f.updater.emit("update-downloaded", { version: "0.3.8" }); await f.check();
 		assert.equal(f.state().status, "downloaded"); assert.equal(f.updater.checks, 0);
 		assert.equal(f.updater.autoDownload, true); assert.equal(f.updater.autoInstallOnAppQuit, true);
-		f.run("serverProcess = fixtureChild; installUpdateNow()");
+		// NaruProf: the launcher is stopped AND has exited before the quit-and-install.
+		await f.run("launcherProcess = fixtureChild; installUpdateNow()");
 		assert.deepEqual(f.order, ["SIGTERM", "install"]);
 	});
 });
@@ -240,19 +251,19 @@ describe("status observation never controls the updater", () => {
 describe("startup, timer, trusted IPC and menu wiring", () => {
 	it("starts and retains the 24h timer without any Settings subscription, checking current preference each time", async () => {
 		const f = fixture(); f.setSettings({ general: { autoUpdate: false } });
-		await f.run("main()");
+		await f.run("main()"); await settle();
 		assert.equal(f.updater.checks, 0);
 		assert.equal(f.intervals.length, 1); assert.equal(f.intervals[0]!.delay, 24 * 60 * 60 * 1000);
-		f.setSettings({ general: { autoUpdate: true } }); f.intervals[0]!.callback(); await Promise.resolve();
+		f.setSettings({ general: { autoUpdate: true } }); f.intervals[0]!.callback(); await settle();
 		assert.equal(f.updater.checks, 1);
-		f.windows.length = 0; f.intervals[0]!.callback(); await Promise.resolve();
+		f.windows.length = 0; f.intervals[0]!.callback(); await settle();
 		assert.equal(f.updater.checks, 2, "checks also work with every window closed");
 	});
 
 	it("ON/default boot checks immediately and status never disables the scheduled check", async () => {
-		const f = fixture(); f.setSettings({ version: 1 }); await f.run("main()");
+		const f = fixture(); f.setSettings({ version: 1 }); await f.run("main()"); await settle();
 		assert.equal(f.updater.checks, 1);
-		f.run('reportUpdateStatus("downloading", "0.3.8")'); f.intervals[0]!.callback(); await Promise.resolve();
+		f.run('reportUpdateStatus("downloading", "0.3.8")'); f.intervals[0]!.callback(); await settle();
 		assert.equal(f.updater.checks, 2);
 	});
 

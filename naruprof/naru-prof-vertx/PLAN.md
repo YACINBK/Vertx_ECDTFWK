@@ -192,7 +192,51 @@ Original Phase 5 scope:
 - Puppeteer evidence: first-paint theme, direct navigation, plugin question → submit → reload, first stream frame before completion, before/after timings.
 - **Exit:** named suites green; Puppeteer evidence attached; zero `src/server` imports reachable from pages.
 
-### Phase 6: Electron integration (L)
+### Phase 6: Electron integration (L): **core DONE 2026-11-24** (plan below approved as written)
+
+Delivered:
+- `electron/launcher.cjs` (new): resolution, the drop-in env, spawn with IPC, the readiness gate (page AND capability-gated API), the bounded idempotent stop, and facade JSON reads.
+- `electron/main.cjs`: launcher instead of the Next child; settings and themes through the facade before the window; an error dialog plus exit 1 on startup failure; quit, the last window and the updater all wait for the launcher to exit (10 s bound, then SIGKILL).
+- `electron/appearance-chrome.cjs`: one shared resolution rule for the file reader and the facade reader.
+- `electron-builder.yml`: a `naruprof` launcher slot (staged by Kong's assembly).
+- Tests:
+  - 188/188 Electron-related tests pass, after adapting those that asserted the old server child (server spawn arguments, the preference read from `settings.json`, the appearance read from files) to the launcher seam, with the same intent;
+  - `naruprof-launcher.test.ts`: 10 unit tests;
+  - the full renderer suite has no failures beyond the baseline's own.
+- Desktop e2e (`scripts/naruprof-desktop-e2e.mjs`, evidence in `evidence/phase6/`): the real `main.cjs` under xvfb with a stub launcher. 17 checks, 5 consecutive green runs:
+  - the drop-in seam and a per-launch capability; the binary path and IPC inheritance;
+  - the window opens only after readiness; facade reads happen before the window;
+  - the capability goes only on the window's `/api` requests; the IPC snapshot round trip works;
+  - closing the last window gives a graceful SIGTERM, the app exits, no orphans;
+  - a temp-profile relaunch keeps the data and auth locations and data, with a new capability;
+  - a launcher crash produces a logged startup failure and no window.
+
+Not covered locally (needs Kong's real launcher or a packaged build):
+- a real `electron-builder` package and its update install (the updater ordering is unit-tested);
+- the macOS and Windows runs.
+
+
+
+Decisions taken with the user (2026-11-24); the cross-module shapes are parked in §5:
+- **Launcher = drop-in for the old server child.** Electron allocates the loopback port and spawns the launcher with the *same* env the Next child got (`PORT`, `HOSTNAME=127.0.0.1`, `LH_DATA_DIR`, `LH_AUTH_FILE`, `LH_DESKTOP_SERVER=1`, per-launch `LH_DESKTOP_API_SECRET`) plus the Node IPC channel. Readiness = polling the public origin.
+- **Sign-in IPC unchanged.** The ChatGPT and subscription lease channels attach to the launcher child with the message schemas byte for byte; the launcher relays to NARU's helper.
+- **Settings through the facade.** Window chrome appearance and the auto-update toggle come from `GET /api/settings` + `/api/themes` with the desktop capability after readiness. Electron no longer reads NARU's data files.
+- **Browser service.** The `--browser-service` mode is unchanged; Electron passes its binary path to the launcher as `NARUPROF_DESKTOP_BINARY`.
+
+Proposed implementation (mechanical once approved):
+1. `electron/launcher.cjs` (new): resolve the launcher command and spawn it (drop-in env + `NARUPROF_DESKTOP_BINARY`, `stdio: ignore/pipe/pipe/ipc`). Resolution: `NARUPROF_LAUNCHER` (an executable, or a `.js/.cjs/.mjs` file run with Electron-as-Node) for dev and tests; packaged default `Resources/naruprof/launcher` (`.cmd`/`.exe` on Windows), whose layout is Kong's manifest.
+2. `electron/main.cjs`: replace the Next-server spawn with the launcher (one child, one supervisor). Readiness waits until `GET /` **and** `GET /api/settings` (with the capability) answer 200, i.e. renderer, Vert.x and NARU are up. Timeout 120 s.
+3. **Readiness failure (error state):** log it, show `dialog.showErrorBox` with the log path, stop the launcher, exit 1. Today a startup failure leaves a windowless process running.
+4. **Safe shutdown:** quit, the last window closing, and the updater all go through one idempotent `stopLauncher()`: SIGTERM, wait up to 10 s for its exit (the launcher stops its own children), then SIGKILL. The updater waits for the launcher to exit before `quitAndInstall` (today it only sends SIGTERM and races the swap).
+5. Appearance: today's default palette until readiness, then the facade values before the window is created (so the first paint is right). `automaticUpdatesEnabled()` reads via the facade at each check; if unreadable, updates stay **on**, as today.
+6. Dev mode (`LH_DEV_URL`): unchanged semantics, but it now points at a running **single origin** (Kong dev or the stand-in), not `next dev` directly (the renderer refuses `/api`).
+7. `electron-builder.yml`: keep the renderer standalone resource; add a `naruprof/` launcher resource slot that Kong's manifest fills. Actual packaging needs Kong's artifacts and is verified at integration.
+8. Tests:
+   - adapt the source-text assertions (`automatic-updates`, `desktop-platform`, `browser-service-lifetime`, `desktop-dev-startup`) to the launcher;
+   - new launcher unit tests (resolution, env, IPC attach, idempotent stop with timeout);
+   - an Electron e2e under xvfb with a **stub launcher**: dynamic port per launch; readiness gate; capability header only on the owned origin; settings read through the facade before the window; ChatGPT IPC round trip to the launcher; last-window close stops the launcher with no orphans; a readiness-failure error state; and an **upgrade test with a temporary profile** (two launches, same data/auth locations and preserved data).
+
+Original Phase 6 scope:
 - `main.cjs`: start/supervise Kong's integrated launcher and use the single origin it supplies, instead of spawning Next.
   One supervisor per child; shutdown is safe from the updater or the last window closing.
 - Keep: sender/window validation, capability injection, sandboxed preload, protected subscription IPC, attachment paths,
@@ -221,6 +265,10 @@ Critical path: **1 → 5 → 6 → 7**. The renderer and Electron work is the lo
 | Topic | Current behaviour (as contract-silent default) |
 |---|---|
 | Should NARU re-run the browser/desktop checks, or trust the Vert.x bearer? | Vert.x enforces the global policy and **carries the original public context** (Host, Origin, Sec-Fetch-Site, `x-learnharness-*`, trusted `X-Forwarded-Proto`), so NARU's faithfully ported handler checks work either way. |
+| Desktop launcher interface | Electron spawns Kong's launcher as a drop-in for the old server child (same env names + Node IPC), readiness by polling the origin; adds `NARUPROF_DESKTOP_BINARY`; packaged path `Resources/naruprof/launcher`. Kong to confirm or adjust. |
+| macOS renderer title guard | When the launcher runs the renderer on Electron's Node (macOS), it must preload `server-title-guard.cjs` (shipped in Resources), as Electron did for the old server child. |
+| Launcher payload staging | Kong's assembly fills `learnharness/naruprof-launcher/` before `electron-builder`. |
+| Sign-in IPC relay | The launcher relays the unchanged `lh:chatgpt` / subscription IPC messages to NARU's compatibility helper. |
 | Next.js advisory | The pinned baseline Next 16.4.3 triggers a known-vulnerability notice at build time. The reference peer stays pinned (fidelity); upgrading the shipped renderer is a team decision for Phase 5/7. |
 | Does NARU also enforce upload limits? | Vert.x enforces them as the assignment requires; NARU's 413 bodies pass through when it answers first. |
 | Renderer SSR allow-list scope | `GET /api/settings`, `/api/themes`, `/api/chats/{id}`. |

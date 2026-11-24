@@ -1,4 +1,10 @@
 /**
+ * NaruProf (Phase 6, 2026-11-24): the shell now starts and supervises the integrated LAUNCHER
+ * (Kong's) as a drop-in for the server child described below: same env seam, same IPC channel,
+ * the public origin polled for readiness. Settings come through the facade, never data files.
+ * See electron/launcher.cjs. Everything else below (guards, capability, preload, menus, zoom,
+ * updates) is unchanged unless marked "NaruProf".
+ *
  * LearnHarness — the Electron shell (wrapper milestone, 2026-09-17).
  *
  * What this process is and is not:
@@ -57,7 +63,8 @@ const DATA_DIR = () => path.join(app.getPath("userData"), "data");
 
 // Resolve the saved palette before window creation; renderer reports keep
 // it current after live saves. This helper needs no compiled server bundle.
-const { normalizeAppearance, themeSourceFor, serverDataDir, readAppearance, chromeColors } = require("./appearance-chrome.cjs");
+const { normalizeAppearance, themeSourceFor, appearanceFromFacade, chromeColors } = require("./appearance-chrome.cjs");
+const { resolveLauncher, launcherEnv, startLauncher, waitForLauncher, stopProcess, readJson } = require("./launcher.cjs");
 let appearance = normalizeAppearance(null);
 
 function applyChrome(win) {
@@ -67,9 +74,9 @@ function applyChrome(win) {
 	if (process.platform !== "darwin") win.setTitleBarOverlay(colors);
 }
 
-/** The packaged standalone server (extraResources → Resources/server).
- *  In dev LH_DEV_URL short-circuits everything: no spawn, no packaging —
- *  the window points at the running `next dev` server (full HMR). */
+/** The packaged renderer standalone (extraResources → Resources/server). NaruProf: the launcher
+ *  runs it; the shell only loads the subscription SDK from beside it. In dev LH_DEV_URL points
+ *  at a running single origin instead (no spawn, no packaging). */
 function serverEntry() {
 	// extraResources ships the whole .next payload under server/standalone/
 	// (copied from .next with an explicit filter — see electron-builder.yml).
@@ -147,7 +154,7 @@ if (process.argv.includes("--browser-service")) {
 	}
 }
 
-let serverProcess = null;
+let launcherProcess = null; // NaruProf: the one child this shell supervises
 let chatgpt = null;
 let chatgptChild = null;
 let subscriptions = null;
@@ -211,85 +218,51 @@ function log(line) {
 	}
 }
 
-function startServer(port) {
-	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			// Only the macOS backend needs this: Next's native title setter
-			// otherwise checks this Node-mode process in as a foreground app.
-			process.platform === "darwin"
-				? ["--require", path.join(process.resourcesPath, "server-title-guard.cjs"), serverEntry()]
-				: [serverEntry()],
-			{
-				cwd: path.dirname(serverEntry()),
-				env: {
-					...process.env,
-					ELECTRON_RUN_AS_NODE: "1",
-					NODE_ENV: "production",
-					PORT: String(port),
-					HOSTNAME: "127.0.0.1", // the server defaults to 0.0.0.0 — never
-					LH_DATA_DIR: DATA_DIR(),
-					// The auth/keys store — the child reads AND writes this file itself
-					// (no env injection anymore: a spawn-time copy would shadow every
-					// settings-page key change until restart; env wins over file).
-					LH_AUTH_FILE: AUTH_FILE(),
-					LH_DESKTOP_SERVER: "1",
-					LH_DESKTOP_API_SECRET: desktopAPISecret,
-				},
-				stdio: ["ignore", "pipe", "pipe", "ipc"],
-			},
-		);
-		serverProcess = child;
-		chatgptChild = attachChatGPTChild(child, chatgpt);
-		subscriptionChild = attachSubscriptionChild(child, subscriptions);
-		const fwd = (buf) => buf.toString().trimEnd().split("\n").forEach((l) => l && log(`server: ${l}`));
-		child.stdout.on("data", fwd);
-		child.stderr.on("data", fwd);
-		child.on("exit", (code, signal) => {
-			log(`server exited (code=${code} signal=${signal})`);
-			serverProcess = null;
-			chatgptChild?.dispose();
-			chatgptChild = null;
-			subscriptionChild?.dispose();
-			subscriptionChild = null;
-			chatgpt?.close();
-			subscriptions?.close();
-		});
-		resolve(child);
+/** NaruProf: start the integrated launcher as a drop-in for the old server child (same env
+ *  seam, the IPC channel the sign-in leases use); NARUPROF_DESKTOP_BINARY lets its services start
+ *  this binary's --browser-service helper. */
+function startLauncherChild(port) {
+	const launcher = resolveLauncher({ env: process.env, resourcesPath: process.resourcesPath, execPath: process.execPath, platform: process.platform });
+	log(`starting launcher: ${launcher.target}`);
+	const child = startLauncher({
+		launcher,
+		env: launcherEnv({
+			baseEnv: process.env,
+			runAsNode: launcher.runAsNode,
+			port,
+			dataDir: DATA_DIR(),
+			// The auth/keys store — the services read AND write this file themselves.
+			authFile: AUTH_FILE(),
+			secret: desktopAPISecret,
+			desktopBinary: process.execPath,
+		}),
 	});
+	launcherProcess = child;
+	chatgptChild = attachChatGPTChild(child, chatgpt);
+	subscriptionChild = attachSubscriptionChild(child, subscriptions);
+	const fwd = (buf) => buf.toString().trimEnd().split("\n").forEach((l) => l && log(`launcher: ${l}`));
+	child.stdout.on("data", fwd);
+	child.stderr.on("data", fwd);
+	child.on("error", (err) => log(`launcher failed to start: ${err?.message ?? err}`));
+	child.on("exit", (code, signal) => {
+		log(`launcher exited (code=${code} signal=${signal})`);
+		if (launcherProcess === child) launcherProcess = null;
+		chatgptChild?.dispose();
+		chatgptChild = null;
+		subscriptionChild?.dispose();
+		subscriptionChild = null;
+		chatgpt?.close();
+		subscriptions?.close();
+	});
+	return child;
 }
 
-/** No "ready" event exists — poll until the server answers (docs-confirmed). */
-function waitUntilUp(url, tries = 150) {
-	return new Promise((resolve, reject) => {
-		const attempt = (n) => {
-			const req = http.get(url, (res) => {
-				res.resume();
-				resolve(res.statusCode !== undefined);
-			});
-			req.on("error", () => {
-				if (n <= 0) reject(new Error(`server never answered on ${url}`));
-				else setTimeout(() => attempt(n - 1), 200);
-			});
-		};
-		attempt(tries);
-	});
-}
-
-function killServer() {
+/** NaruProf: one bounded, idempotent stop for every path (quit, last window, updater):
+ *  SIGTERM, wait up to 10 s for the launcher to stop its services, then SIGKILL. */
+function stopLauncher() {
 	chatgpt?.close();
 	subscriptions?.close();
-	if (!serverProcess) return;
-	const child = serverProcess;
-	serverProcess = null;
-	child.kill("SIGTERM");
-	setTimeout(() => {
-		try {
-			child.kill("SIGKILL");
-		} catch {
-			/* already gone */
-		}
-	}, 3000);
+	return stopProcess(launcherProcess);
 }
 
 /** Links leaving the app window may open only in a browser or mail client:
@@ -492,21 +465,19 @@ function reportUpdateStatus(status, version = null) {
 	}
 }
 
-/** Read the SAME data directory passed to the packaged server. Only an
- * explicit false opts out; absent/corrupt/unreadable settings keep updates ON.
+/** NaruProf: read the toggle through the facade (NARU owns the settings record). Only an
+ * explicit false opts out; an unreadable record keeps updates ON, as before.
  * Re-read for each automatic check so saving the toggle needs no restart. */
-function automaticUpdatesEnabled() {
-	try {
-		const settings = JSON.parse(fs.readFileSync(path.join(DATA_DIR(), "settings.json"), "utf8"));
-		return settings?.general?.autoUpdate !== false;
-	} catch {
-		return true;
-	}
+let appOrigin = null;
+async function automaticUpdatesEnabled() {
+	if (!appOrigin) return true;
+	const body = await readJson(appOrigin, "/api/settings", desktopAPISecret);
+	return body?.settings?.general?.autoUpdate !== false;
 }
 
-function checkForUpdates({ manual = false } = {}) {
+async function checkForUpdates({ manual = false } = {}) {
 	if (!autoUpdater) return;
-	if (!manual && !automaticUpdatesEnabled()) {
+	if (!manual && !(await automaticUpdatesEnabled())) {
 		log("auto-update: automatic check skipped (turned off in Settings)");
 		return;
 	}
@@ -525,13 +496,16 @@ function checkForUpdates({ manual = false } = {}) {
 		});
 }
 
-function installUpdateNow() {
-	// Kill the server BEFORE the quit-and-install (see block comment).
+let quitReady = false;
+async function installUpdateNow() {
+	// NaruProf: stop the launcher and WAIT for it to exit before the quit-and-install (see the
+	// block comment): its services run from the bundle the updater is about to replace.
 	try {
-		killServer();
+		await stopLauncher();
 	} catch {
 		/* already dead */
 	}
+	quitReady = true; // the launcher is down; let the updater's own quit through
 	autoUpdater?.quitAndInstall();
 }
 
@@ -671,24 +645,32 @@ async function main() {
 		if (process.platform !== "darwin") app.quit();
 	});
 
-	// The child must not outlive us — cover every quit path.
-	app.on("before-quit", killServer);
-	process.on("exit", killServer);
-	process.on("SIGHUP", killServer);
+	// The child must not outlive us — cover every quit path. NaruProf: quitting waits (bounded)
+	// for the launcher to stop its services; the last window closing reaches this too.
+	app.on("before-quit", (event) => {
+		if (quitReady) return;
+		event?.preventDefault?.();
+		void stopLauncher().finally(() => {
+			quitReady = true;
+			app.quit();
+		});
+	});
+	process.on("exit", () => {
+		try { launcherProcess?.kill("SIGTERM"); } catch { /* already gone */ }
+	});
+	process.on("SIGHUP", () => {
+		void stopLauncher().finally(() => app.exit(0));
+	});
 
 	await app.whenReady();
 
-	// Read the same record/custom theme the server uses before constructing
-	// any native window, including the external development shell.
-	appearance = readAppearance(serverDataDir({
-		devUrl: process.env.LH_DEV_URL, env: process.env,
-		packagedDataDir: DATA_DIR(), repoRoot: path.join(__dirname, ".."),
-	}));
+	// NaruProf: the default palette until the application is ready; the record's appearance is
+	// read through the facade below, still before any native window exists.
 	nativeTheme.themeSource = themeSourceFor(appearance.mode);
 
-	// Dev mode: point at a running `next dev` server (LH_DEV_URL) — no
-	// spawn, no packaging, full HMR. The rest of this shell still applies
-	// (guards, menu, single instance).
+	// Dev mode: point at a running single origin (LH_DEV_URL; NaruProf: Kong dev or a stand-in,
+	// since the renderer alone refuses /api) — no spawn, no packaging. The rest of this shell
+	// still applies (guards, menu, single instance).
 	const devUrl = process.env.LH_DEV_URL;
 	const url = devUrl ?? `http://127.0.0.1:${await freePort()}`;
 	if (!devUrl) {
@@ -716,11 +698,26 @@ async function main() {
 			},
 		});
 		await subscriptions.ready;
-		log(`starting server: ${serverEntry()}`);
 		log(`data dir: ${DATA_DIR()}${fs.existsSync(AUTH_FILE()) ? " · auth.json: present" : " · auth.json: ABSENT (no BYOK keys yet)"}`);
-		await startServer(new URL(url).port);
-		await waitUntilUp(url);
-		log(`server up: ${url}`);
+		const startup = new AbortController();
+		const cancelStartup = () => startup.abort(new Error("Startup cancelled by application quit"));
+		app.once("before-quit", cancelStartup);
+		try {
+			const child = startLauncherChild(new URL(url).port);
+			await waitForLauncher(url, desktopAPISecret, { child, signal: startup.signal });
+			log(`application ready: ${url}`);
+		} catch (error) {
+			if (startup.signal.aborted) return;
+			// NaruProf error state: never leave a windowless process behind.
+			const logFile = path.join(app.getPath("userData"), "logs", "main.log");
+			log(`startup failed: ${error?.message ?? error}`);
+			dialog.showErrorBox(`${PRODUCT_NAME} could not start`, `${error?.message ?? error}\n\nDetails: ${logFile}`);
+			await stopLauncher();
+			app.exit(1);
+			return;
+		} finally {
+			app.removeListener("before-quit", cancelStartup);
+		}
 	} else {
 		log(`dev mode: ${devUrl} — waiting for server`);
 		const { waitForDevServer } = require("./dev-server-readiness.cjs");
@@ -742,17 +739,26 @@ async function main() {
 		}
 	}
 
-	// Renderer controls contain no token/URL/code operation. The separate server
+	// NaruProf: the record's appearance through the facade, before any window (first paint).
+	appOrigin = new URL(url).origin;
+	const [settingsBody, themesBody] = await Promise.all([
+		readJson(appOrigin, "/api/settings", desktopAPISecret),
+		readJson(appOrigin, "/api/themes", desktopAPISecret),
+	]);
+	appearance = appearanceFromFacade(settingsBody, themesBody);
+	nativeTheme.themeSource = themeSourceFor(appearance.mode);
+
+	// Renderer controls contain no token/URL/code operation. The separate launcher
 	// child is the only recipient of credential leases over inherited IPC.
 	ipcMain.handle("lh:chatgpt:control", async (event, command) => {
 		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) return { error: "Untrusted desktop request." };
-		if (!chatgpt || !serverProcess?.connected) return { available: false, pending: false, activeId: null, accounts: [], error: "ChatGPT sign-in requires the desktop app's private server connection. Browser-only and externally launched development servers keep API-key connections." };
+		if (!chatgpt || !launcherProcess?.connected) return { available: false, pending: false, activeId: null, accounts: [], error: "ChatGPT sign-in requires the desktop app's private server connection. Browser-only and externally launched development servers keep API-key connections." };
 		return chatGPTControl(command, chatgpt);
 	});
 
 	ipcMain.handle("lh:subscriptions:control", async (event, command) => {
 		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
-		if (!subscriptions || !serverProcess?.connected) {
+		if (!subscriptions || !launcherProcess?.connected) {
 			if (command?.op === "status") return [];
 			throw new Error("Subscription sign-in requires the desktop app's private server connection.");
 		}
@@ -777,7 +783,7 @@ async function main() {
 	// interval fire after it below. setupAutoUpdater's contract: failures
 	// are log lines — this can never block boot.
 	setupAutoUpdater();
-	ipcMain.on("lh:update-install", () => installUpdateNow());
+	ipcMain.on("lh:update-install", () => { void installUpdateNow(); });
 	ipcMain.handle("lh:update:get", (event) => {
 		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
 		return updateState;

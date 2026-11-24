@@ -124,12 +124,13 @@ function boot() {
 	};
 	const context = {
 		require: (id: string) => id === "electron" ? electron : id === "node:fs" ? { mkdirSync() {}, appendFileSync() {} }
-			: id === "./appearance-chrome.cjs" ? { ...mainRequire(id), readAppearance: () => ({ mode: "dark", background: "#141414" }) }
+			// NaruProf: the appearance is read through the facade after readiness; keep it offline.
+			: id === "./launcher.cjs" ? { ...mainRequire(id), readJson: async () => null }
 			: id === "./dev-server-readiness.cjs" ? { waitForDevServer: (url: string, { signal }: { signal: AbortSignal }) => {
 				probes.push({ url, signal }); signal.addEventListener("abort", () => fail(signal.reason), { once: true }); return readiness;
 			} } : mainRequire(id),
 		process: Object.assign(new EventEmitter(), { platform: "darwin", argv: [], env: { LH_DEV_URL: "http://localhost:3000" } }),
-		__dirname: dirname(mainFile), AbortController,
+		__dirname: dirname(mainFile), AbortController, URL,
 		console: { log: (line: string) => logs.push(line) },
 	};
 	runInNewContext(mainSource, context, { filename: mainFile });
@@ -143,7 +144,7 @@ describe("real Electron main dev startup wiring", () => {
 		assert.equal(f.probes.length, 1); assert.equal(f.probes[0]!.url, "http://localhost:3000"); assert.deepEqual(f.windows, []);
 		f.ready(); await f.done;
 		assert.deepEqual(f.windows, ["http://localhost:3000"]); assert.deepEqual(f.exits, []);
-		assert.equal(f.app.listenerCount("before-quit"), 1, "only the existing server cleanup listener should remain");
+		assert.equal(f.app.listenerCount("before-quit"), 1, "only the existing launcher cleanup listener should remain");
 	});
 	it("logs and exits unsuccessfully on readiness failure instead of creating an empty window", async () => {
 		const f = boot(); await delay(0); assert.equal(f.probes.length, 1);

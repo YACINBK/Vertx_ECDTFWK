@@ -228,6 +228,15 @@ cd learnharness && npm run build    # once (plugins:setup first on a fresh check
 JAVA_HOME=… MAVEN_BIN=…/mvn xvfb-run -a node scripts/naruprof-renderer-evidence.mjs   # → ../evidence/phase5
 ```
 
+## 5c. Desktop (Phase 6)
+
+Electron starts and supervises the integrated launcher as a drop-in for the old server child; see PLAN.md Phase 6 and `learnharness/electron/launcher.cjs`. Evidence:
+
+```bash
+cd learnharness && xvfb-run -a node scripts/naruprof-desktop-e2e.mjs   # → ../evidence/phase6
+NARUPROF_LAUNCHER=/path/to/launcher electron .                          # run against a real launcher
+```
+
 ## 6. Launching the static demo
 
 Only the Vert.x module is needed for the static demo. The base configuration fails closed without credentials, so local runs use the `dev` profile (placeholder credentials, demo enabled):

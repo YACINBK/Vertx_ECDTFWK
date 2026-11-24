@@ -1,0 +1,113 @@
+{
+	"startedAt": "2026-11-24T19:44:52.139Z",
+	"checks": [
+		{
+			"name": "the launcher received the drop-in seam (port, loopback, data/auth in userData, desktop mode)",
+			"ok": true,
+			"env": {
+				"PORT": "39815",
+				"HOSTNAME": "127.0.0.1",
+				"LH_DATA_DIR": "/tmp/naruprof-desktop-5Xvdb2/LearnHarness/data",
+				"LH_AUTH_FILE": "/tmp/naruprof-desktop-5Xvdb2/LearnHarness/auth.json",
+				"LH_DESKTOP_SERVER": "1",
+				"secretIsHex64": true,
+				"NARUPROF_DESKTOP_BINARY": "/mnt/data/Vertx_ECDTFWK/Vertx_ECDTFWK/naruprof/naru-prof-vertx/learnharness/node_modules/electron/dist/electron",
+				"ELECTRON_RUN_AS_NODE": "1"
+			}
+		},
+		{
+			"name": "a fresh per-launch desktop capability (64 hex) reached the launcher",
+			"ok": true
+		},
+		{
+			"name": "the launcher got Electron's binary path for --browser-service, and a JS launcher runs on Electron's Node",
+			"ok": true
+		},
+		{
+			"name": "the sign-in IPC channel is inherited",
+			"ok": true
+		},
+		{
+			"name": "the window loads only after the launcher is ready (page AND API)",
+			"ok": true,
+			"readyAt": 1795549493893,
+			"firstDocumentAt": 1795549493946
+		},
+		{
+			"name": "settings and themes were read through the facade with the capability before the window existed",
+			"ok": true
+		},
+		{
+			"name": "the window's own /api request carries the injected capability",
+			"ok": true,
+			"pageApi": {
+				"t": 1795549493958,
+				"event": "request",
+				"method": "GET",
+				"path": "/api/settings",
+				"capability": "valid",
+				"dest": "empty"
+			}
+		},
+		{
+			"name": "a non-/api request from the window carries no capability",
+			"ok": true,
+			"pageProbe": {
+				"t": 1795549493982,
+				"event": "request",
+				"method": "GET",
+				"path": "/probe",
+				"capability": "none",
+				"dest": "empty"
+			}
+		},
+		{
+			"name": "a read-only snapshot request over the sign-in IPC channel is answered",
+			"ok": true
+		},
+		{
+			"name": "closing the last window stops the launcher gracefully (SIGTERM) and the app exits",
+			"ok": true,
+			"exit": {
+				"code": 0,
+				"signal": null
+			}
+		},
+		{
+			"name": "no orphaned launcher after quit",
+			"ok": true,
+			"pid": 143119
+		},
+		{
+			"name": "the second launch keeps the same data and auth locations",
+			"ok": true
+		},
+		{
+			"name": "data written by the first launch is still there (launch counter 2)",
+			"ok": true,
+			"launches": 2
+		},
+		{
+			"name": "the desktop capability is per launch (differs from the first launch)",
+			"ok": true
+		},
+		{
+			"name": "the second launch also shuts down cleanly",
+			"ok": true
+		},
+		{
+			"name": "no orphaned launcher after the second quit",
+			"ok": true
+		},
+		{
+			"name": "a launcher crash before readiness is logged as a startup failure (error dialog shown, no window)",
+			"ok": true
+		}
+	],
+	"ports": {
+		"first": "39815",
+		"second": "39579"
+	},
+	"finishedAt": "2026-11-24T19:44:57.237Z",
+	"passed": true
+}

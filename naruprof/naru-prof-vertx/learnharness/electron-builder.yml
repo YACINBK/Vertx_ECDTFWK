@@ -99,6 +99,14 @@ extraResources:
     to: server
     filter:
       - "standalone/**/*"
+  # NaruProf (Phase 6): the integrated launcher slot. Electron starts Resources/naruprof/launcher
+  # (launcher.exe or launcher.cmd on Windows) as a drop-in for the old server child; see
+  # electron/launcher.cjs. Kong's assembly stages the launcher and the module artifacts it starts
+  # into naruprof-launcher/ before packaging (distribution manifest owned by Kong).
+  - from: naruprof-launcher
+    to: naruprof
+    filter:
+      - "**/*"
 mac:
   # The backend's --require runs before Next loads. Keep this resource
   # outside app.asar so early Node-mode loading needs no ASAR support.
