@@ -59,6 +59,21 @@ class VertxHttpServerTest {
     }
 
     @Test
+    void passesTheTwinAnswerThroughWithItsOwnBytesAndContentType() {
+        String twinBody = "{ \"profileId\": \"profile-1\", \"sequence\": \"3\", \"teachingSessions\": \"1\","
+                + " \"practiceSessions\": \"1\", \"propositions\": \"2\", \"reasoningChains\": \"1\" }";
+        start(() -> CompletableFuture.completedFuture(new ProfileSummary(
+                "profile-1", "3", "1", "1", "2", "1", twinBody, "application/json; charset=utf-8")));
+
+        var response = get("/api/naruprof/twin/summary")
+                .send().toCompletionStage().toCompletableFuture().join();
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.getHeader("content-type")).isEqualTo("application/json; charset=utf-8");
+        assertThat(response.body().toString()).isEqualTo(twinBody);
+    }
+
+    @Test
     void mapsTwinUnavailableToContractResponse() {
         start(() -> CompletableFuture.failedFuture(
                 new PeerFailure(PeerFailure.Kind.UNAVAILABLE, "twin unavailable")));

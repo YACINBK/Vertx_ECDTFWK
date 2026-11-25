@@ -19,9 +19,12 @@ import org.naruprof.vertx.contract.facade.TwinSummaryFacade;
 
 /**
  * Private client for {@code GET /internal/v1/profiles/{profileId}/summary}. The profile comes
- * only from trusted startup configuration. The read is safe, so a transport failure before any
- * response is retried once inside a single bounded deadline. A twin 404/503 is an answer, not a
- * transport failure: it is never retried and never trips the breaker.
+ * only from trusted startup configuration. The read is safe, so it is retried once inside a single
+ * bounded deadline, but only when no connection to the twin could be made (INTEGRATION-VERTX.md:
+ * "Retry a safe read at most once only when no connection was made"). A failure after the request
+ * reached the twin is not retried. A twin 404/503 is an answer, not a transport failure: it is
+ * never retried and never trips the breaker. A valid 200 is passed through with its own bytes and
+ * content type.
  */
 public final class TwinHttpClient implements TwinSummaryFacade {
     private static final int MAX_ATTEMPTS = 2;
@@ -100,10 +103,9 @@ public final class TwinHttpClient implements TwinSummaryFacade {
                     });
                     request.response(outcome -> {
                         if (outcome.failed()) {
-                            // No response yet (connection error or idle timeout): same policy
-                            // as a request failure: retry within the deadline, else classify.
+                            // Connected, but no response (reset or idle timeout): never retried.
                             if (responded.compareAndSet(false, true)) {
-                                retryOrFail(result, attempt, deadline, outcome.cause());
+                                fail(result, deadline, outcome.cause());
                             }
                             return;
                         }
@@ -112,7 +114,7 @@ public final class TwinHttpClient implements TwinSummaryFacade {
                     });
                     request.exceptionHandler(error -> {
                         if (responded.compareAndSet(false, true)) {
-                            retryOrFail(result, attempt, deadline, error);
+                            fail(result, deadline, error);
                         }
                     });
                     request.end();
@@ -120,19 +122,29 @@ public final class TwinHttpClient implements TwinSummaryFacade {
                 .onFailure(error -> retryOrFail(result, attempt, deadline, error));
     }
 
+    /** No connection could be made: retry once within the deadline, else classify. */
     private void retryOrFail(CompletableFuture<ProfileSummary> result, int attempt, long deadline, Throwable error) {
-        boolean expired = System.nanoTime() >= deadline
-                || error instanceof java.util.concurrent.TimeoutException
-                || error instanceof io.netty.handler.timeout.TimeoutException;
-        if (expired) {
+        if (!expired(deadline, error) && attempt < MAX_ATTEMPTS) {
+            attempt(result, attempt + 1, deadline);
+        } else {
+            fail(result, deadline, error);
+        }
+    }
+
+    private static void fail(CompletableFuture<ProfileSummary> result, long deadline, Throwable error) {
+        if (expired(deadline, error)) {
             // The per-attempt idle timeout and the overall deadline race; both mean "deadline".
             result.completeExceptionally(
                     new PeerFailure(PeerFailure.Kind.DEADLINE_EXCEEDED, "Twin deadline exceeded", error));
-        } else if (attempt < MAX_ATTEMPTS) {
-            attempt(result, attempt + 1, deadline);
         } else {
             result.completeExceptionally(new PeerFailure(PeerFailure.Kind.UNAVAILABLE, "Twin request failed", error));
         }
+    }
+
+    private static boolean expired(long deadline, Throwable error) {
+        return System.nanoTime() >= deadline
+                || error instanceof java.util.concurrent.TimeoutException
+                || error instanceof io.netty.handler.timeout.TimeoutException;
     }
 
     private void handleResponse(HttpClientResponse response, CompletableFuture<ProfileSummary> result) {
@@ -150,7 +162,9 @@ public final class TwinHttpClient implements TwinSummaryFacade {
                         PeerFailure.Kind.INVALID_RESPONSE, "Unexpected twin status " + status));
             } else {
                 try {
-                    ProfileSummary summary = toSummary(new JsonObject(body));
+                    String contentType = response.getHeader("content-type");
+                    ProfileSummary summary = toSummary(new JsonObject(body), body.toString(StandardCharsets.UTF_8),
+                            contentType == null || contentType.isBlank() ? "application/json" : contentType);
                     if (!summary.profileId().equals(profileId)) {
                         throw new IllegalArgumentException("twin answered for a different profile");
                     }
@@ -174,14 +188,16 @@ public final class TwinHttpClient implements TwinSummaryFacade {
                                 && "twin_unavailable".equals(failure.getMessage())));
     }
 
-    private static ProfileSummary toSummary(JsonObject json) {
+    private static ProfileSummary toSummary(JsonObject json, String body, String contentType) {
         return new ProfileSummary(
                 json.getString("profileId"),
                 json.getString("sequence"),
                 json.getString("teachingSessions"),
                 json.getString("practiceSessions"),
                 json.getString("propositions"),
-                json.getString("reasoningChains"));
+                json.getString("reasoningChains"),
+                body,
+                contentType);
     }
 
     private static String encodeSegment(String value) {

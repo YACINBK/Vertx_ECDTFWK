@@ -20,6 +20,9 @@ class TwinHttpClientTest {
     private volatile int status;
     private volatile String body;
     private volatile boolean hang;
+    private volatile boolean resetAfterRequest;
+    private volatile String contentType;
+    private final java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
 
     @BeforeEach
     void startPeer() {
@@ -30,7 +33,13 @@ class TwinHttpClientTest {
         server = vertx.createHttpServer().requestHandler(request -> {
             assertThat(request.path()).isEqualTo("/internal/v1/profiles/profile-1/summary");
             assertThat(request.getHeader("Authorization")).isEqualTo("Bearer twin-secret");
-            if (!hang) {
+            requests.incrementAndGet();
+            if (resetAfterRequest) {
+                request.connection().close();
+            } else if (!hang) {
+                if (contentType != null) {
+                    request.response().putHeader("content-type", contentType);
+                }
                 request.response().setStatusCode(status).end(body);
             }
         });
@@ -51,6 +60,29 @@ class TwinHttpClientTest {
         assertThat(client.summary().toCompletableFuture().get())
                 .extracting("profileId", "sequence", "propositions")
                 .containsExactly("profile-1", "3", "2");
+    }
+
+    @Test
+    void keepsTheTwinsExactBytesAndContentType() throws Exception {
+        body = "{\"sequence\":\"3\",\"profileId\":\"profile-1\",\"teachingSessions\":\"1\","
+                + "\"practiceSessions\":\"1\",\"propositions\":\"2\",\"reasoningChains\":\"1\",\"extra\":true}";
+        contentType = "application/json;charset=UTF-8";
+
+        var summary = client().summary().toCompletableFuture().get();
+
+        assertThat(summary.body()).isEqualTo(body);
+        assertThat(summary.contentType()).isEqualTo("application/json;charset=UTF-8");
+    }
+
+    @Test
+    void doesNotRetryOnceTheRequestReachedTheTwin() {
+        resetAfterRequest = true;
+
+        assertThatThrownBy(() -> client().summary().toCompletableFuture().join())
+                .hasCauseInstanceOf(PeerFailure.class)
+                .satisfies(error -> assertThat(((PeerFailure) error.getCause()).kind())
+                        .isEqualTo(PeerFailure.Kind.UNAVAILABLE));
+        assertThat(requests.get()).as("connected attempts").isEqualTo(1);
     }
 
     @Test

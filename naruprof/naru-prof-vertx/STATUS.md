@@ -251,6 +251,31 @@ cd learnharness && xvfb-run -a node scripts/naruprof-desktop-e2e.mjs   # → ../
 NARUPROF_LAUNCHER=/path/to/launcher electron .                          # run against a real launcher
 ```
 
+## 5d. Running the real frontend
+
+**Locally, with stand-ins** (before the other modules are reachable): the real renderer and Vert.x,
+the original LearnHarness backend standing in for NARU, and a small proxy standing in for Kong:
+
+```bash
+cd learnharness
+MAVEN_BIN=$(which mvn) node scripts/naruprof-live.mjs --fixture-model   # → http://127.0.0.1:8080/
+```
+
+`--fixture-model` streams a scripted reply, so no API key is needed. Without it, connect a provider
+in Settings. Data is kept in `.live/`. Ctrl+C stops everything.
+
+**Team run over Tailscale** (the confirmed configuration, `docs/INTEGRATION-VERTX.md`; how-to in
+`docs/tailscale-integration.md` §5):
+
+```bash
+scripts/naruprof-team-run.sh start   # Vert.x (integrated profile) + renderer on $(tailscale ip -4):8081 / :3000
+scripts/naruprof-team-run.sh check   # the handoff's probes: health, settings agreement, refusals, twin, Kong
+```
+
+The settings come from `~/.config/naruprof/team.env` (`chmod 600`, never committed). The
+renderer's own launch is `npm run start:integrated` (`HOSTNAME`, `PORT`, `VERTX_URL`,
+`RENDERER_TO_VERTX_TOKEN`).
+
 ## 6. Launching the static demo
 
 Only the Vert.x module is needed for the static demo. The base configuration fails closed without credentials, so local runs use the `dev` profile (placeholder credentials, demo enabled):
