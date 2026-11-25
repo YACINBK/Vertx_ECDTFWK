@@ -27,6 +27,50 @@ const OUT = path.resolve(process.argv[2] ?? path.join(MODULE, "evidence", "phase
 const GATEWAY_TOKEN = "dev-gateway-to-vertx";
 const RENDERER_TOKEN = "dev-renderer-to-vertx";
 const MARKER = "EVIDENCE-TURN why is one half two quarters";
+// Phase 5 leftovers: a scripted lesson reaching a plugin question, and a code/math answer.
+const LESSON = "LESSON-PLUGIN teach me halving in code";
+const CODEBLOCK = "CODEBLOCK-DEMO show halving in code and math";
+const LEARNER_CODE = "function half(n) { return n / 2; }";
+
+/** The scripted lesson, decided from the conversation itself (tools offered, tools already called,
+ *  learner answer present): probe_done → (teacher) plan_init → coding_question → feedback. */
+function scriptedLesson(body) {
+	if (!body.includes(LESSON)) return null;
+	let request;
+	try { request = JSON.parse(body); } catch { return null; }
+	const history = JSON.stringify(request.messages ?? []);
+	const offered = new Set((request.tools ?? []).map((tool) => tool?.function?.name));
+	const called = (name) => history.includes(`"name":"${name}"`);
+	if (offered.has("probe_done")) {
+		if (!called("probe_done")) {
+			return { tool: "probe_done", args: { assessment: { strands: [{ strand: "halving numbers",
+				assessment: "Knows that halving divides by two; has not written it as code yet." }],
+			summary: "Ready to express halving as a function." } } };
+		}
+		return { text: "Thanks, that tells me where to start." };
+	}
+	if (offered.has("plan_init") && !called("plan_init")) {
+		return { tool: "plan_init", args: { mermaid: "graph TD\n  halves[Halving numbers] --> half-function[Halving in code]" } };
+	}
+	if (offered.has("coding_question") && !called("coding_question")) {
+		return { tool: "coding_question", args: {
+			type: "check", nodeId: "half-function",
+			question: "Write a JavaScript function `half(n)` that returns half of `n`.",
+			payload: {
+				language: "javascript",
+				starterCode: "function half(n) {\n  \n}",
+				modelSolution: "```js\nfunction half(n) { return n / 2; }\n```",
+				tests: { program: process.execPath, args: ["-"], code: [
+					"const fs = require('fs');",
+					"const half = new Function(fs.readFileSync('answer.txt', 'utf8') + '; return half;')();",
+					"process.exit(half(4) === 2 && half(1) === 0.5 ? 0 : 1);",
+				].join("\n") },
+			},
+		} };
+	}
+	if (history.includes("return n / 2")) return { text: "Your half function passes the tests. Well done." };
+	return { text: "Take your time." };
+}
 const children = [];
 let home; // temp home for this run; always removed at the end
 const evidence = { startedAt: new Date().toISOString(), checks: [] };
@@ -95,7 +139,21 @@ async function startModel() {
 				return;
 			}
 			res.writeHead(200, { "content-type": "text/event-stream" });
-			if (body.includes(MARKER)) {
+			const lesson = scriptedLesson(body);
+			if (lesson?.tool) {
+				const call = { index: 0, id: `call_${lesson.tool}`, type: "function", function: { name: lesson.tool, arguments: JSON.stringify(lesson.args) } };
+				res.write(`data: ${JSON.stringify({ id: "e", object: "chat.completion.chunk", created: 0, model: "fixture-model",
+					choices: [{ index: 0, delta: { role: "assistant", tool_calls: [call] }, finish_reason: null }] })}\n\n`);
+				res.write(`data: ${JSON.stringify({ id: "e", object: "chat.completion.chunk", created: 0, model: "fixture-model",
+					choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })}\n\n`);
+				res.end("data: [DONE]\n\n");
+				return;
+			}
+			if (lesson?.text) {
+				chunk(res, lesson.text, true);
+			} else if (body.includes(CODEBLOCK)) {
+				chunk(res, "Here is the idea:\n\n```js\nconst half = (n) => n / 2;\nconsole.log(half(4));\n```\n\nIn maths: $\\frac{1}{2} = \\frac{2}{4}$.", true);
+			} else if (body.includes(MARKER)) {
 				chunk(res, "Halving both ", true);
 				await gate;
 				chunk(res, "parts keeps the ratio.", false);
@@ -281,6 +339,78 @@ async function main() {
 			.then(() => true, () => false);
 		check("after hydration the reloaded window shows the configured model", hydrated);
 		await page.screenshot({ path: path.join(OUT, "4-reloaded.png") });
+		// ── Phase 5 leftovers: a pending plugin question → reload → submit in its editor → reload ──
+		const enabled = await api(origin, "PUT", "/api/plugins/coding-questions", { enabled: true });
+		check("the coding-questions plugin is enabled through the facade", enabled.status === 200, { status: enabled.status });
+		const lessonChat = (await api(origin, "POST", "/api/chats", { title: "Plugin lesson" })).json();
+		await page.goto(`${origin}/chat/${lessonChat.id}`, { waitUntil: "domcontentloaded" });
+		await page.waitForFunction(() => document.body.innerText.includes("fixture-model"), { timeout: 30_000 });
+		const lessonAdmitted = await api(origin, "POST", "/api/chat", { chatId: lessonChat.id, input: { type: "text", text: LESSON } });
+		check("the scripted lesson is admitted (probe → plan → coding question)", lessonAdmitted.status === 200);
+		const questionCard = () => [...document.querySelectorAll("button")].some((b) => (b.innerText || "").includes("Check your understanding"));
+		await page.waitForFunction(questionCard, { timeout: 60_000 });
+		const pendingText = await page.evaluate(() => document.body.innerText);
+		check("the window shows the probe assessment, the plan and the pending coding question",
+			pendingText.includes("PROBE ASSESSMENT") && pendingText.includes("Halving in code") && pendingText.includes("Write a JavaScript function"));
+		await page.screenshot({ path: path.join(OUT, "5-plugin-question-pending.png") });
+
+		await page.reload({ waitUntil: "domcontentloaded" });
+		const survived = await page.waitForFunction(questionCard, { timeout: 30_000 }).then(() => true, () => false);
+		check("the pending plugin question survives a reload (served through the facade)", survived);
+
+		await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => (b.innerText || "").includes("Check your understanding"))?.click());
+		const editor = await page.waitForSelector('[aria-label="Code answer"]', { timeout: 30_000 });
+		check("opening the question shows the plugin's code editor and a Submit answer control", Boolean(editor)
+			&& await page.evaluate(() => [...document.querySelectorAll("button")].some((b) => (b.innerText || "").trim() === "Submit answer")));
+		await editor.click();
+		await page.keyboard.down("Control");
+		await page.keyboard.press("KeyA");
+		await page.keyboard.up("Control");
+		// One text insertion (not key by key): the editor auto-closes brackets on typed keys.
+		await page.keyboard.sendCharacter(LEARNER_CODE);
+		const typed = await page.evaluate(() => document.querySelector('[aria-label="Code answer"]')?.textContent ?? "");
+		check("the learner's code is in the plugin editor", typed.includes("return n / 2"), { typed });
+		await page.screenshot({ path: path.join(OUT, "6-plugin-answer-typed.png") });
+		await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => (b.innerText || "").trim() === "Submit answer")?.click());
+		const graded = await page.waitForFunction(() => document.body.innerText.includes("passes the tests. Well done."), { timeout: 60_000 })
+			.then(() => true, () => false);
+		check("submitting in the window reaches the teacher and its feedback streams in", graded);
+		const testsPassed = await page.waitForFunction(() => /tests passed/i.test(document.body.innerText), { timeout: 30_000 })
+			.then(() => true, () => false);
+		check("the plugin's own test run passed on the learner's code (answered card shows TESTS PASSED)", testsPassed);
+		await page.screenshot({ path: path.join(OUT, "7-plugin-answered.png") });
+
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await page.waitForFunction(() => document.body.innerText.includes("Well done."), { timeout: 30_000 });
+		const afterReload = await page.evaluate(() => ({
+			text: document.body.innerText,
+			pendingCard: [...document.querySelectorAll("button")].some((b) => (b.innerText || "").includes("Check your understanding")),
+		}));
+		const feedbackCopies = afterReload.text.split("passes the tests. Well done.").length - 1;
+		check("after reload the question is answered (no pending card) and the feedback appears exactly once",
+			!afterReload.pendingCard && feedbackCopies === 1, { feedbackCopies, pendingCard: afterReload.pendingCard });
+		await page.screenshot({ path: path.join(OUT, "8-plugin-reloaded.png") });
+
+		// ── code block and maths rendering in a streamed answer ──────────────────────────────────
+		const codeChat = (await api(origin, "POST", "/api/chats", { title: "Code and maths" })).json();
+		await page.goto(`${origin}/chat/${codeChat.id}`, { waitUntil: "domcontentloaded" });
+		await page.waitForFunction(() => document.body.innerText.includes("fixture-model"), { timeout: 30_000 });
+		await api(origin, "POST", "/api/chat", { chatId: codeChat.id, input: { type: "text", text: CODEBLOCK } });
+		await page.waitForFunction(() => [...document.querySelectorAll("pre code, pre")].some((el) => el.textContent.includes("const half")), { timeout: 30_000 });
+		await sleep(1500); // let highlighting and KaTeX settle
+		const rendered = await page.evaluate(() => {
+			const block = [...document.querySelectorAll("pre")].find((el) => el.textContent.includes("const half"));
+			return {
+				codeBlock: Boolean(block),
+				highlightedTokens: block ? block.querySelectorAll("span").length : 0,
+				katex: document.querySelectorAll(".katex").length,
+				rawFenceVisible: document.body.innerText.includes("```"),
+				rawMathVisible: document.body.innerText.includes("\\frac"),
+			};
+		});
+		check("a streamed fenced code block renders as a highlighted code block", rendered.codeBlock && rendered.highlightedTokens > 3 && !rendered.rawFenceVisible, rendered);
+		check("streamed maths renders with KaTeX", rendered.katex > 0 && !rendered.rawMathVisible, rendered);
+		await page.screenshot({ path: path.join(OUT, "9-code-and-maths.png") });
 	} finally {
 		await browser.close().catch(() => {});
 	}

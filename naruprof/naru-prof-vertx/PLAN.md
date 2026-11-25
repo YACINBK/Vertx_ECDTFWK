@@ -198,9 +198,16 @@ Evidence (`scripts/naruprof-renderer-evidence.mjs`; output in `evidence/phase5/`
 
 Before/after render timings are recorded: median about 6 ms → about 13–15 ms (two extra local hops).
 
-Open in Phase 5:
-- pending plugin question → submit → reload evidence (needs a scripted plugin-question lesson);
-- renderer-only actions evidence;
+**Phase 5 leftovers DONE 2026-11-25** (user choices: submit through the real UI; renderer-only evidence = code block rendering). The same harness now runs a **scripted real lesson**: `probe_done` → the teacher's auto-started turn → `plan_init` → `coding_question` (the enabled coding-questions plugin).
+- The pending question shows (probe assessment, plan, card) and **survives a reload**.
+- It opens in the plugin's **CodeMirror "Code answer" editor**; the learner's code is entered there and **Submit answer** is clicked in the window.
+- The plugin's own tests run on the NARU stand-in (**TESTS PASSED**) and the teacher's feedback streams in.
+- After a reload the question is answered (no pending card) and the feedback appears **exactly once**.
+- A streamed answer renders a **highlighted code block** and **KaTeX** maths.
+
+Evidence: screenshots 5–9 in `evidence/phase5/`; 25 checks, 5 consecutive green runs.
+
+Still open in Phase 5:
 - the Next.js advisory decision for the shipped renderer (§5);
 - the renderer is not yet tracked in git (see below).
 
