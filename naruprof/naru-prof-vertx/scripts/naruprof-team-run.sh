@@ -96,7 +96,9 @@ listening() { ss -ltnH "sport = :$1" | awk '{print $4}' | grep -qE "(^|\[::ffff:
 
 check() {
   echo "== network"
-  if tailscale ping -c 1 --timeout 5s "$NARU_TS_IP" >/dev/null 2>&1; then ok "tailscale ping NARU ${NARU_TS_IP}"; else bad "tailscale ping NARU ${NARU_TS_IP}"; fi
+  # `tailscale ping` exits 1 when no DIRECT path forms, even after a relayed (DERP) pong; a pong is reachability.
+  local pong; pong=$(timeout 20 tailscale ping -c 2 --timeout 5s "$NARU_TS_IP" 2>&1 | grep -m1 '^pong' || true)
+  if [[ -n "$pong" ]]; then ok "tailscale reaches NARU: ${pong#pong from }"; else bad "tailscale ping NARU ${NARU_TS_IP}: no pong"; fi
   listening 8081 && ok "facade listens on ${VERTX_TS_IP}:8081" || bad "facade not listening on ${VERTX_TS_IP}:8081"
   listening 3000 && ok "renderer listens on ${VERTX_TS_IP}:3000" || bad "renderer not listening on ${VERTX_TS_IP}:3000"
 
