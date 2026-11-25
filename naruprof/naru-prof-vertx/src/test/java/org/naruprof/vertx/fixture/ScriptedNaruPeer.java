@@ -154,6 +154,14 @@ public final class ScriptedNaruPeer implements AutoCloseable {
             case "GET /api/fail-after-headers" -> sse(response).write("data: {\"type\":\"partial\"}\n\n")
                     .onSuccess(ignored -> vertx.setTimer(50, id -> request.connection().close()));
             case "GET /api/hang" -> response.closeHandler(ignored -> hangingClosed.incrementAndGet());
+            case "GET /api/flood" -> flood(response, Long.parseLong(request.getParam("bytes", "67108864")));
+            case "GET /api/drip" -> drip(response, Integer.parseInt(request.getParam("frames", "20")),
+                    Long.parseLong(request.getParam("everyMs", "50")));
+            case "GET /api/error-then-settle" -> sse(response).end(
+                    "data: {\"type\":\"message_update\",\"text\":\"partial\"}\n\n"
+                            + "data: {\"type\":\"error\",\"error\":\"provider failed\"}\n\n"
+                            + "data: {\"type\":\"turn-settled\",\"saveFailed\":true}\n\n"
+                            + "data: [DONE]\n\n");
             case "GET /api/no-content" -> response.setStatusCode(204).end();
             case "GET /api/binary" -> response.putHeader("content-type", "image/png")
                     .end(Buffer.buffer(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, (byte) 0xFF}));
@@ -167,7 +175,9 @@ public final class ScriptedNaruPeer implements AutoCloseable {
         return promise.future();
     }
 
-    private void attach(HttpServerResponse response) {
+    // attach/emitPartial/settle are serialised: attach runs on a connection's event loop while
+    // tests drive the turn from their own thread (a fixture race, not a facade concern).
+    private synchronized void attach(HttpServerResponse response) {
         sse(response);
         if (!turnActive) {
             // Idle reattachment: settled sentinel only.
@@ -180,14 +190,14 @@ public final class ScriptedNaruPeer implements AutoCloseable {
     }
 
     /** Advances the live turn; every attached view receives the replacement slot. */
-    public void emitPartial(String text) {
+    public synchronized void emitPartial(String text) {
         snapshot = text;
         String frame = frame(new JsonObject().put("type", "message_update").put("text", text));
         turnSubscribers.forEach(subscriber -> subscriber.write(frame));
     }
 
     /** Settles the turn exactly once and closes every attached view. */
-    public void settle(String answer) {
+    public synchronized void settle(String answer) {
         turnActive = false;
         snapshot = answer;
         String frames = frame(new JsonObject().put("type", "turn-settled").put("answer", answer))
@@ -207,6 +217,71 @@ public final class ScriptedNaruPeer implements AutoCloseable {
 
     public int aborts() {
         return aborts.get();
+    }
+
+    // ── Phase 3 streaming fixtures ───────────────────────────────────────────────────────────
+
+    private final java.util.concurrent.atomic.AtomicLong floodWritten = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicInteger floodsClosedEarly = new AtomicInteger();
+    private final List<Long> dripWrittenAt = new CopyOnWriteArrayList<>();
+
+    /** Writes {@code total} bytes as fast as the connection ACCEPTS them (honours writeQueueFull). */
+    private void flood(HttpServerResponse response, long total) {
+        floodWritten.set(0);
+        response.setChunked(true).putHeader("content-type", "application/octet-stream");
+        response.closeHandler(ignored -> {
+            if (!response.ended()) {
+                floodsClosedEarly.incrementAndGet();
+            }
+        });
+        Buffer chunk = Buffer.buffer(new byte[64 * 1024]);
+        Runnable[] pump = new Runnable[1];
+        pump[0] = () -> {
+            while (!response.closed() && !response.writeQueueFull() && floodWritten.get() < total) {
+                response.write(chunk);
+                floodWritten.addAndGet(chunk.length());
+            }
+            if (response.closed()) {
+                return;
+            }
+            if (floodWritten.get() >= total) {
+                response.end();
+            } else {
+                response.drainHandler(ignored -> pump[0].run());
+            }
+        };
+        pump[0].run();
+    }
+
+    /** One SSE frame every {@code everyMs}; records when each frame was handed to the socket. */
+    private void drip(HttpServerResponse response, int frames, long everyMs) {
+        dripWrittenAt.clear();
+        sse(response);
+        int[] sent = {0};
+        vertx.setPeriodic(everyMs, timer -> {
+            if (response.closed()) {
+                vertx.cancelTimer(timer);
+                return;
+            }
+            dripWrittenAt.add(System.nanoTime());
+            response.write("data: {\"seq\":" + sent[0] + "}\n\n");
+            if (++sent[0] == frames) {
+                vertx.cancelTimer(timer);
+                response.end("data: [DONE]\n\n");
+            }
+        });
+    }
+
+    public long floodWritten() {
+        return floodWritten.get();
+    }
+
+    public int floodsClosedEarly() {
+        return floodsClosedEarly.get();
+    }
+
+    public List<Long> dripWrittenAt() {
+        return List.copyOf(dripWrittenAt);
     }
 
     public int hangingClosed() {

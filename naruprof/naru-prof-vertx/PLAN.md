@@ -136,7 +136,19 @@ In risk order, each with peer-B parity, scripted edge cases and a golden file:
 5. **Graph, activity and plugins:** graph GET/status/costs/positions/render-settings/nodes/coverage, search, jobs, activity, plugins list/install/call/update.
 - **Exit:** 46/46 rows green on peers A+B; method refusals verified; upload bounds verified.
 
-### Phase 3: Streaming hardening and performance evidence (M)
+### Phase 3: Streaming hardening and performance evidence (M): **DONE 2026-11-25**
+
+`StreamingResilienceTest` (6 tests, scripted peer, default suite; 5 consecutive green runs, 67 tests in total):
+- **Slow consumer:** while the client is paused, the peer wrote **0 bytes** in the second paused second. In-flight depth ≈ 8–9 MiB out of a 256 MiB stream; drain ≈ 530 MiB/s. Mutation-checked: removing the bounded queue's pause fails the test.
+- A client leaving mid-stream releases a peer that is actively writing.
+- **Slow producer:** each frame arrives as written (p95 ≈ 2.6–4.3 ms; the first frame arrives before the last is written).
+- An error frame followed by settlement is relayed byte-exact and in order.
+- **40 reattach-versus-settlement races:** each view settles exactly once with one `[DONE]`.
+- **Isolation:** with 4 stalled streams, admission p95 ≈ 1.2 ms (vs ≈ 1.7 ms quiet).
+
+Evidence in `evidence/phase3/timings.json`; the handoff for Kong is in **`docs/kong-handoff.md`** (run commands, the headers Vert.x expects, streaming routes, measured timings, failure behaviour, upload limits, and the desktop launcher interface). The 25 s heartbeat and reattach after settlement were already covered in Phase 2.
+
+Original Phase 3 scope:
 - Slow upstream, slow downstream (write-queue-full → upstream pause, bounded memory), early EOF, disconnect mid-chunk.
 - Reattach before/during/after settlement; an error frame followed by settlement; idle finite stream vs long-lived events stream.
 - Isolation: a stalled chat never delays another chat's admission or stream beyond a recorded budget.

@@ -219,6 +219,10 @@ Default `mvn test`: 61 tests, 5 consecutive green runs. Golden files: `src/test/
 
 Upload bounds: see PLAN.md Phase 2 group 2 (`UploadLimits`, `upload-refusal-grace`, `naru-keep-alive-timeout`).
 
+## 5a-bis. Streaming under pressure (Phase 3)
+
+`StreamingResilienceTest` (default suite): backpressure, mid-stream release, frame latency, error ordering, reattach races, isolation. Timings in `evidence/phase3/timings.json`; the handoff for Kong is in `docs/kong-handoff.md`.
+
 ## 5b. Renderer (Phase 5)
 
 The renderer (`learnharness/`) reads only through the Vert.x facade; see PLAN.md Phase 5. End-to-end evidence:
