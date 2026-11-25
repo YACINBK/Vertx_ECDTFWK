@@ -292,6 +292,8 @@ Original Phase 6 scope:
 - Run the contract's integrated scenario (create, partial, detach/reattach, settle, reload, graph, practice, notes import,
   twin through Kong, Ditto stop/restart, crash recovery).
 - Discuss the §5 items.
+- Network: the modules run on separate team machines joined by **Tailscale** (team decision 2026-11-25, see §8 and
+  `docs/tailscale-integration.md`). Only addresses change; no contract or code change.
 
 ## 4. Sequencing
 
@@ -315,9 +317,14 @@ Critical path: **1 → 5 → 6 → 7**. The renderer and Electron work is the lo
 | Renderer SSR allow-list scope | `GET /api/settings`, `/api/themes`, `/api/chats/{id}`. |
 | Error body for an unreachable NARU | `503 {"error":…,"code":"naru_unavailable"}`. |
 | Correlation header | `X-Request-Id`: validated or generated, forwarded to NARU and echoed. |
-
 | Who owns the Java client for NARU? | In the Pyramid, a module publishes its own remote client (`service-rest-cli`). The contract publishes NARU only as an HTTP route inventory, so Vert.x carries its own `NaruHttpClient`. NARU could publish it at integration. |
 | Split this module into Maven sub-projects? | Layering is enforced by 8 ArchUnit rules at test time; the whitepaper prefers compile-time isolation through sub-projects (`contract`, `service`, `adapter`, `client`, `assembly`). Changes the build layout other teams see, so it is a team decision. |
+| Tailscale: machine names, tailnet, ACL owner | Placeholders `kong-box`, `vertx-box`, `naru-box`, `ditto-box`; tags `tag:naruprof-<role>`; example policy in `docs/tailscale-integration.md` §4. |
+| Tailscale: who may browse, and from where | `group:naruprof-testers` reaches only Kong `:8080`. Vert.x needs every name testers type in `LH_ALLOWED_HOSTS` (IP literals already pass). |
+| Public origin over the tailnet: HTTP or Kong-terminated HTTPS | Plain HTTP through Kong. Not Tailscale Serve (breaks the cross-site check on writes); never Funnel. HTTPS, if a flow needs a secure context, is Kong's (via `tailscale cert`). |
+| Separate management port for NARU / twin health | Health shares the application port, so the ACL lets Kong reach those ports; bearer tokens still block application use. A management port would allow probe-only access. |
+| Fixture token sharing across machines | One set per session (`openssl rand -hex 32`), shared through an end-to-end encrypted channel, each machine gets only its own, rotated after each session. |
+| Kong launcher "remote peers" mode | Cross-machine runs: each team starts its own service by hand, or the launcher accepts supplied addresses instead of starting peers. Kong to decide. |
 
 ## 6. Working agreement
 - Small commits per phase step, with tests in the same commit as the behaviour.
@@ -339,4 +346,13 @@ The finished work was checked against the Pyramid whitepaper, the PetStore examp
 - The public facade is transport-shaped (`forward(FacadeRequest)`), not a typed business facade. Vert.x is a relay and NARU makes every application decision (contract), so the typed, agent-discoverable facade belongs to NARU.
 - Narrower resilience than the assignment allows: retry only when no connection could be made; the NARU breaker counts transport failures only; per-route header deadline (user choice).
 - Sub-projects and NARU client ownership: parked in §5.
+
+## 8. Integration network: Tailscale (team decision, 2026-11-25)
+
+The team confirmed that cross-machine integration runs over a Tailscale tailnet. Full guide: `docs/tailscale-integration.md`.
+
+- **Role:** private, encrypted reachability between the four team machines, stable names (MagicDNS), and network-level least privilege (ACL matching the contract's call graph). It replaces the contract's `127.0.0.1` addresses with tailnet addresses, which the contract already makes configurable.
+- **Not its role:** service authentication (per-role bearer tokens stay on every hop), the public origin (still Kong), or anything in the shipped product (desktop stays single-machine on loopback).
+- **Vert.x changes:** environment only: `VERTX_HOST=$(tailscale ip -4)` (never `0.0.0.0`), `NARU_HTTP_URL` / `TWIN_URL` to peer names, `LH_ALLOWED_HOSTS` with Kong's names, renderer `VERTX_URL` to the tailnet address. No code or contract change.
+- Open points are rows in §5.
 

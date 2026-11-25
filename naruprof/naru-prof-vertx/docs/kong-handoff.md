@@ -17,6 +17,9 @@ are listed in `PLAN.md` §5 and will be settled at integration. Measurements com
 
 `/internal/**` is a private management surface. Do not route it from the public listener.
 
+For cross-machine integration over the team tailnet (addresses, ACL, `LH_ALLOWED_HOSTS`, HTTPS caveats), see
+`docs/tailscale-integration.md`.
+
 Environment (contract names): `NARU_HTTP_URL`, `TWIN_URL`, `NARUPROF_PROFILE_ID`,
 `GATEWAY_TO_VERTX_TOKEN`, `RENDERER_TO_VERTX_TOKEN`, `VERTX_TO_NARU_TOKEN`, `VERTX_TO_TWIN_TOKEN`,
 plus the original public-policy inputs `LH_DESKTOP_API_SECRET`, `LH_DESKTOP_SERVER`,
