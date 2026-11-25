@@ -1,0 +1,111 @@
+[ {
+  "step" : "GET /api/settings",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"settings\" : null\n}"
+}, {
+  "step" : "GET /api/chats (empty)",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"chats\" : [ ]\n}"
+}, {
+  "step" : "POST /api/chats",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"id\" : \"<chat-id>\",\n  \"title\" : \"Fractions\"\n}"
+}, {
+  "step" : "GET /api/chats/[id]",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"compacting\" : false,\n  \"coverage\" : {\n    \"coveredCount\" : 0,\n    \"coveredTokens\" : 0,\n    \"lastFoldedAt\" : null,\n    \"running\" : false,\n    \"totalMessages\" : 0,\n    \"uncoveredCount\" : 0,\n    \"uncoveredTokens\" : 0\n  },\n  \"createdAt\" : \"<time>\",\n  \"id\" : \"<chat-id>\",\n  \"messages\" : [ ],\n  \"pricing\" : {\n    \"cost\" : 0,\n    \"turnCosts\" : { },\n    \"unpriced\" : 0\n  },\n  \"title\" : \"Fractions\",\n  \"turnInFlight\" : false,\n  \"updatedAt\" : \"<time>\",\n  \"version\" : 2\n}"
+}, {
+  "step" : "PUT /api/chats/[id] rename",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"title\" : \"Equivalent fractions\"\n}"
+}, {
+  "step" : "PUT /api/chats/[id] blank title 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"title must be a non-empty string\"\n}"
+}, {
+  "step" : "GET /api/chats/[id] unknown 404",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Not found\"\n}"
+}, {
+  "step" : "PATCH /api/chats undeclared method",
+  "status" : 405,
+  "mediaType" : null,
+  "body" : ""
+}, {
+  "step" : "POST /api/chat models missing 503",
+  "status" : 503,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"code\" : \"models_not_configured\",\n  \"error\" : \"No model configured — set up your models first\",\n  \"missing\" : [ \"strong\" ]\n}"
+}, {
+  "step" : "GET /api/chats/[id]/stream idle",
+  "status" : 200,
+  "mediaType" : "text/event-stream",
+  "body" : "data: {\"type\":\"turn-settled\"}\n\ndata: [DONE]\n\n"
+}, {
+  "step" : "POST /api/activity/abort invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Body must be {kind: \\\"job\\\"|\\\"plugin-worker\\\"|\\\"extraction\\\"|\\\"turn\\\", id: string}\"\n}"
+}, {
+  "step" : "POST /api/activity/abort idle turn 409",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"ok\" : false,\n  \"reason\" : \"not_running\"\n}"
+}, {
+  "step" : "GET /api/jobs",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"jobs\" : [ ],\n  \"turnInFlight\" : false\n}"
+}, {
+  "step" : "GET /api/jobs invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Invalid chatId\"\n}"
+}, {
+  "step" : "POST /api/custom-provider cross-origin 403",
+  "status" : 403,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Cross-site requests to the LearnHarness API are not allowed.\"\n}"
+}, {
+  "step" : "GET /api/custom-provider",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"authMode\" : \"keyless\",\n  \"baseUrl\" : \"\",\n  \"keyPresent\" : false,\n  \"keyReuseRequired\" : false,\n  \"keySource\" : \"none\",\n  \"manualModels\" : [ ],\n  \"models\" : [ ],\n  \"overrides\" : { }\n}"
+}, {
+  "step" : "POST /api/custom-provider connect",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"models\" : [ {\n    \"id\" : \"fixture-model\"\n  } ],\n  \"ok\" : true\n}"
+}, {
+  "step" : "PUT /api/settings/models",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"settings\" : {\n    \"customProvider\" : {\n      \"authMode\" : \"keyless\",\n      \"baseUrl\" : \"http://127.0.0.1:<port>/v1\",\n      \"credentialBindingId\" : \"<hex>\",\n      \"models\" : [ {\n        \"id\" : \"fixture-model\"\n      } ]\n    },\n    \"models\" : {\n      \"cheap\" : {\n        \"model\" : {\n          \"id\" : \"fixture-model\",\n          \"provider\" : \"custom\"\n        }\n      },\n      \"strong\" : {\n        \"model\" : {\n          \"id\" : \"fixture-model\",\n          \"provider\" : \"custom\"\n        }\n      },\n      \"vision\" : {\n        \"model\" : {\n          \"id\" : \"fixture-model\",\n          \"provider\" : \"custom\"\n        }\n      }\n    },\n    \"version\" : 1\n  }\n}"
+}, {
+  "step" : "GET /api/models",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"defaults\" : {\n    \"model\" : {\n      \"id\" : \"fixture-model\",\n      \"provider\" : \"custom\"\n    }\n  },\n  \"models\" : [ {\n    \"contextWindow\" : 8192,\n    \"cost\" : null,\n    \"id\" : \"fixture-model\",\n    \"input\" : [ \"text\" ],\n    \"maxTokens\" : 4096,\n    \"name\" : \"fixture-model\",\n    \"provider\" : \"custom\",\n    \"reasoning\" : false,\n    \"supportedLevels\" : [ \"off\" ]\n  } ],\n  \"providers\" : [ {\n    \"envVar\" : \"ANT_LING_API_KEY\",\n    \"id\" : \"ant-ling\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"ANTHROPIC_API_KEY\",\n    \"id\" : \"anthropic\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"BASETEN_API_KEY\",\n    \"id\" : \"baseten\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"CEREBRAS_API_KEY\",\n    \"id\" : \"cerebras\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"\",\n    \"id\" : \"chatgpt\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"\",\n    \"id\" : \"claude-code\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"CUSTOM_OPENAI_API_KEY\",\n    \"id\" : \"custom\",\n    \"keyPresent\" : true\n  }, {\n    \"envVar\" : \"DEEPSEEK_API_KEY\",\n    \"id\" : \"deepseek\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"FIREWORKS_API_KEY\",\n    \"id\" : \"fireworks\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"\",\n    \"id\" : \"github-copilot-subscription\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"GEMINI_API_KEY\",\n    \"id\" : \"google\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"GROQ_API_KEY\",\n    \"id\" : \"groq\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"HF_TOKEN\",\n    \"id\" : \"huggingface\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"KIMI_API_KEY\",\n    \"id\" : \"kimi-coding\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"META_API_KEY\",\n    \"id\" : \"meta\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"MINIMAX_API_KEY\",\n    \"id\" : \"minimax\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"MINIMAX_CN_API_KEY\",\n    \"id\" : \"minimax-cn\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"MISTRAL_API_KEY\",\n    \"id\" : \"mistral\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"MOONSHOT_API_KEY\",\n    \"id\" : \"moonshotai\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"MOONSHOT_API_KEY\",\n    \"id\" : \"moonshotai-cn\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"NVIDIA_API_KEY\",\n    \"id\" : \"nvidia\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"OPENAI_API_KEY\",\n    \"id\" : \"openai\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"OPENCODE_API_KEY\",\n    \"id\" : \"opencode\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"OPENCODE_API_KEY\",\n    \"id\" : \"opencode-go\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"OPENROUTER_API_KEY\",\n    \"id\" : \"openrouter\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"QWEN_TOKEN_PLAN_API_KEY\",\n    \"id\" : \"qwen-token-plan\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"QWEN_TOKEN_PLAN_CN_API_KEY\",\n    \"id\" : \"qwen-token-plan-cn\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"QWEN_TOKEN_PLAN_API_KEY\",\n    \"id\" : \"qwen-token-plan-individual\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"RADIUS_API_KEY\",\n    \"id\" : \"radius\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"TOGETHER_API_KEY\",\n    \"id\" : \"together\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"TYPESAFE_API_KEY\",\n    \"id\" : \"typesafe\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"AI_GATEWAY_API_KEY\",\n    \"id\" : \"vercel-ai-gateway\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"XAI_API_KEY\",\n    \"id\" : \"xai\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"\",\n    \"id\" : \"xai-subscription\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"XIAOMI_API_KEY\",\n    \"id\" : \"xiaomi\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"XIAOMI_TOKEN_PLAN_AMS_API_KEY\",\n    \"id\" : \"xiaomi-token-plan-ams\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"XIAOMI_TOKEN_PLAN_CN_API_KEY\",\n    \"id\" : \"xiaomi-token-plan-cn\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"XIAOMI_TOKEN_PLAN_SGP_API_KEY\",\n    \"id\" : \"xiaomi-token-plan-sgp\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"ZAI_API_KEY\",\n    \"id\" : \"zai\",\n    \"keyPresent\" : false\n  }, {\n    \"envVar\" : \"ZAI_CODING_CN_API_KEY\",\n    \"id\" : \"zai-coding-cn\",\n    \"keyPresent\" : false\n  } ],\n  \"rolePins\" : {\n    \"auditor\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"demoBuilder\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"extractor\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"researcher\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"sideQuestion\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"visualMaker\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    }\n  },\n  \"slots\" : {\n    \"cheap\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"strong\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    },\n    \"vision\" : {\n      \"model\" : {\n        \"id\" : \"fixture-model\",\n        \"provider\" : \"custom\"\n      }\n    }\n  }\n}"
+}, {
+  "step" : "DELETE /api/chats/[id] without mode 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"code\" : \"bad_mode\",\n  \"error\" : \"mode is required and must be \\\"preserve-graph\\\" or \\\"delete-nodes\\\"\"\n}"
+}, {
+  "step" : "DELETE /api/chats/[id]?mode=preserve-graph",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"graphRevision\" : 0,\n  \"jobsRemoved\" : 0,\n  \"mode\" : \"preserve-graph\",\n  \"ok\" : true,\n  \"stats\" : {\n    \"chainsRemoved\" : 0,\n    \"checkpointsRemoved\" : 0,\n    \"coverageRemoved\" : 0,\n    \"nodesRemoved\" : 0\n  }\n}"
+}, {
+  "step" : "GET /api/chats/[id] after delete 404",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Not found\"\n}"
+} ]

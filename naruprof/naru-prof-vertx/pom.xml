@@ -20,6 +20,10 @@
     <properties>
         <java.version>25</java.version>
         <vertx.version>4.5.10</vertx.version>
+        <surefire.excludedGroups>reference</surefire.excludedGroups>
+        <surefire.groups></surefire.groups>
+        <reference.node>node</reference.node>
+        <golden.update>false</golden.update>
     </properties>
 
     <dependencies>
@@ -41,6 +45,7 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-web-client</artifactId>
             <version>${vertx.version}</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -66,6 +71,30 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- Reference-peer tests boot the original LearnHarness; run them with -Preference. -->
+                    <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                    <groups>${surefire.groups}</groups>
+                    <systemPropertyVariables>
+                        <reference.node>${reference.node}</reference.node>
+                        <golden.update>${golden.update}</golden.update>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <!-- mvn -Preference test [-Dreference.node=/path/to/node] [-Dgolden.update=true] -->
+            <id>reference</id>
+            <properties>
+                <surefire.excludedGroups></surefire.excludedGroups>
+                <surefire.groups>reference</surefire.groups>
+            </properties>
+        </profile>
+    </profiles>
 </project>

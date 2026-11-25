@@ -1,0 +1,11 @@
+# Local development only. Fixed, non-secret placeholder credentials so the facade can start
+# without the Kong launcher. Never use this profile in an integrated or packaged assembly.
+naruprof:
+  vertx:
+    profile-id: ${NARUPROF_PROFILE_ID:00000000-0000-4000-8000-000000000001}
+    demo-enabled: true
+    security:
+      gateway-token: ${GATEWAY_TO_VERTX_TOKEN:dev-gateway-to-vertx}
+      renderer-token: ${RENDERER_TO_VERTX_TOKEN:dev-renderer-to-vertx}
+      naru-token: ${VERTX_TO_NARU_TOKEN:dev-vertx-to-naru}
+      twin-token: ${VERTX_TO_TWIN_TOKEN:dev-vertx-to-twin}

@@ -1,0 +1,23 @@
+[ {
+  "step" : "stop",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"ok\" : true\n}"
+}, {
+  "step" : "stop again",
+  "status" : 409,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"No side answer is running\"\n}"
+}, {
+  "step" : "PATCH open:false",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"thread\" : {\n    \"anchor\" : {\n      \"blockIndex\" : 0,\n      \"blockText\" : \"Fractions name ratios.\",\n      \"messageId\" : \"<message-id>\",\n      \"partId\" : \"<message-id>-t0\"\n    },\n    \"createdAt\" : \"<time>\",\n    \"id\" : \"side_<message-id>\",\n    \"messages\" : [ {\n      \"at\" : \"<time>\",\n      \"id\" : \"req-1\",\n      \"role\" : \"user\",\n      \"text\" : \"Why do ratios survive scaling?\"\n    }, {\n      \"at\" : \"<time>\",\n      \"id\" : \"<message-id>\",\n      \"model\" : \"custom:fixture-model\",\n      \"requestId\" : \"req-1\",\n      \"role\" : \"assistant\",\n      \"text\" : \"Because both parts scale together.\"\n    }, {\n      \"at\" : \"<time>\",\n      \"id\" : \"<message-id>\",\n      \"role\" : \"user\",\n      \"text\" : \"Is 3/6 also one half?\"\n    }, {\n      \"at\" : \"<time>\",\n      \"id\" : \"<message-id>\",\n      \"model\" : \"custom:fixture-model\",\n      \"role\" : \"assistant\",\n      \"stopped\" : true,\n      \"text\" : \"Partly \"\n    } ],\n    \"open\" : false\n  }\n}"
+}, {
+  "step" : "GET side-chats",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"answering\" : { },\n  \"threads\" : [ {\n    \"anchor\" : {\n      \"blockIndex\" : 0,\n      \"blockText\" : \"Fractions name ratios.\",\n      \"messageId\" : \"<message-id>\",\n      \"partId\" : \"<message-id>-t0\"\n    },\n    \"createdAt\" : \"<time>\",\n    \"id\" : \"side_<message-id>\",\n    \"messages\" : [ {\n      \"at\" : \"<time>\",\n      \"id\" : \"req-1\",\n      \"role\" : \"user\",\n      \"text\" : \"Why do ratios survive scaling?\"\n    }, {\n      \"at\" : \"<time>\",\n      \"id\" : \"<message-id>\",\n      \"model\" : \"custom:fixture-model\",\n      \"requestId\" : \"req-1\",\n      \"role\" : \"assistant\",\n      \"text\" : \"Because both parts scale together.\"\n    }, {\n      \"at\" : \"<time>\",\n      \"id\" : \"<message-id>\",\n      \"role\" : \"user\",\n      \"text\" : \"Is 3/6 also one half?\"\n    }, {\n      \"at\" : \"<time>\",\n      \"id\" : \"<message-id>\",\n      \"model\" : \"custom:fixture-model\",\n      \"role\" : \"assistant\",\n      \"stopped\" : true,\n      \"text\" : \"Partly \"\n    } ],\n    \"open\" : false\n  } ]\n}"
+}, {
+  "streamShape" : [ "thread", "text", "done" ]
+} ]

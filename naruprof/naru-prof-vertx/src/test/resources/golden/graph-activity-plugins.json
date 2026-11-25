@@ -1,0 +1,156 @@
+[ {
+  "step" : "GET /api/graph (empty)",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"chains\" : [ ],\n  \"clusters\" : [ ],\n  \"edges\" : [ ],\n  \"fileSources\" : { },\n  \"impLinks\" : [ ],\n  \"logicalEdges\" : [ ],\n  \"nodeSessions\" : { },\n  \"nodes\" : [ ],\n  \"propositions\" : [ ],\n  \"sessions\" : { }\n}"
+}, {
+  "step" : "GET /api/graph/status",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"runs\" : [ ]\n}"
+}, {
+  "step" : "GET /api/graph/costs",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"runs\" : [ ],\n  \"stages\" : {\n    \"audit\" : {\n      \"dollars\" : 0,\n      \"runs\" : 0,\n      \"tokens\" : { },\n      \"unpricedRuns\" : 0\n    },\n    \"extraction\" : {\n      \"dollars\" : 0,\n      \"runs\" : 0,\n      \"tokens\" : { },\n      \"unpricedRuns\" : 0\n    }\n  },\n  \"totalDollars\" : 0,\n  \"unpricedRuns\" : 0\n}"
+}, {
+  "step" : "GET /api/graph/render-settings",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "null"
+}, {
+  "step" : "PUT /api/graph/render-settings current value",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"arrowLength\" : 2,\n  \"clusterLabelSize\" : 14,\n  \"clusterLabels\" : true,\n  \"edgeWidth\" : 1,\n  \"labelSize\" : 3,\n  \"labelZoom\" : 0.5,\n  \"nodeSize\" : 2,\n  \"physics\" : {\n    \"chargeStrength\" : -240,\n    \"clusterPull\" : 0.15,\n    \"depthBaseRadius\" : 220,\n    \"depthMode\" : \"off\",\n    \"depthSpacing\" : 60,\n    \"depthStrength\" : 0.8,\n    \"gravity\" : 0.12,\n    \"linkDistance\" : 40,\n    \"linkStrength\" : 1,\n    \"velocityDecay\" : 0.4\n  },\n  \"regions\" : {\n    \"bitmap\" : 256,\n    \"blur\" : 40,\n    \"dilation\" : 20,\n    \"edgeAlpha\" : 0.2,\n    \"enabled\" : true\n  },\n  \"sizeUnits\" : \"<time>\"\n}"
+}, {
+  "step" : "PUT /api/graph/render-settings invalid JSON 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"invalid JSON body\"\n}"
+}, {
+  "step" : "PUT /api/graph/positions empty",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"positions\" : { }\n}"
+}, {
+  "step" : "PUT /api/graph/positions invalid JSON 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"invalid JSON body\"\n}"
+}, {
+  "step" : "DELETE /api/graph/nodes/[id] unknown",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"code\" : \"not_found\",\n  \"error\" : \"No such node\"\n}"
+}, {
+  "step" : "POST /api/graph/coverage/extract invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Body must be {chatId: string}\"\n}"
+}, {
+  "step" : "POST /api/graph/coverage/extract unknown chat",
+  "status" : 202,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"started\" : true\n}"
+}, {
+  "step" : "GET /api/graph/sources (empty)",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"organization\" : {\n    \"folders\" : [ ],\n    \"placements\" : { },\n    \"version\" : 1\n  },\n  \"sources\" : [ ]\n}"
+}, {
+  "step" : "POST /api/graph/import notes file",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"results\" : [ {\n    \"code\" : \"models_not_configured\",\n    \"error\" : \"No model configured — set up your models first\",\n    \"filePath\" : \"halves.md\",\n    \"missing\" : [ \"cheap\" ],\n    \"ok\" : false,\n    \"outcome\" : \"failed\",\n    \"requestIndex\" : 0\n  } ]\n}"
+}, {
+  "step" : "GET /api/graph/sources after import",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"organization\" : {\n    \"folders\" : [ ],\n    \"placements\" : {\n      \"src_1ff128b02381\" : {\n        \"folderId\" : null\n      }\n    },\n    \"version\" : 1\n  },\n  \"sources\" : [ {\n    \"createdAt\" : \"<time>\",\n    \"filePath\" : \"halves.md\",\n    \"id\" : \"src_1ff128b02381\",\n    \"kind\" : \"notes\",\n    \"label\" : \"halves\"\n  } ]\n}"
+}, {
+  "step" : "POST /api/graph/sources invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Unknown source organization action.\"\n}"
+}, {
+  "step" : "GET /api/activity",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"extractions\" : [ ],\n  \"graphRevision\" : 0,\n  \"jobs\" : [ ],\n  \"pluginWorkers\" : [ ]\n}"
+}, {
+  "step" : "POST /api/activity/abort unknown job 404",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"ok\" : false,\n  \"reason\" : \"not_found\"\n}"
+}, {
+  "step" : "POST /api/activity/abort invalid id 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Invalid id\"\n}"
+}, {
+  "step" : "GET /api/search",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"available\" : false,\n  \"engine\" : null,\n  \"reason\" : \"no search engine configured — set a Tavily, Brave, Exa, Firecrawl, or Ollama search API key\"\n}"
+}, {
+  "step" : "DELETE /api/graph/sources imported source",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"graphRevision\" : 0,\n  \"organization\" : {\n    \"folders\" : [ ],\n    \"placements\" : { },\n    \"version\" : 1\n  },\n  \"sources\" : [ ]\n}"
+}, {
+  "step" : "GET /api/graph/sources after delete",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"organization\" : {\n    \"folders\" : [ ],\n    \"placements\" : { },\n    \"version\" : 1\n  },\n  \"sources\" : [ ]\n}"
+}, {
+  "step" : "GET /api/plugins",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"conflicts\" : [ ],\n  \"directory\" : \"<peer-home>/data/plugins\",\n  \"plugins\" : [ {\n    \"enabled\" : false,\n    \"id\" : \"coding-questions\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Teaching questions and coding practice with syntax highlighting and automatic tests using your installed tools. Runs local code with your user permissions; not sandboxed.\",\n      \"id\" : \"coding-questions\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Coding questions\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"drawing-pad\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Draw over read-only question references and send your working with learner submissions.\",\n      \"id\" : \"drawing-pad\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Drawing Pad\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"flashcards\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Generate fact-recall cues from your knowledge graph and review them with FSRS-6. Generation uses your configured model and may incur cost. Native only; no Anki integration.\",\n      \"id\" : \"flashcards\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Flashcards\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"rich-code-blocks\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Static chemical structures, musical notation and technical diagrams from SMILES, ABC and TikZ code blocks.\",\n      \"id\" : \"rich-code-blocks\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Rich code blocks\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  } ]\n}"
+}, {
+  "step" : "POST /api/plugins refresh invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Expected a JSON object\"\n}"
+}, {
+  "step" : "PUT /api/plugins/[id] invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"enabled must be a boolean\"\n}"
+}, {
+  "step" : "PUT /api/plugins/[id] unknown plugin",
+  "status" : 404,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Unknown plugin: no-such-plugin\"\n}"
+}, {
+  "step" : "PUT /api/plugins/[id] enable",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"conflicts\" : [ ],\n  \"directory\" : \"<peer-home>/data/plugins\",\n  \"plugins\" : [ {\n    \"enabled\" : false,\n    \"id\" : \"coding-questions\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Teaching questions and coding practice with syntax highlighting and automatic tests using your installed tools. Runs local code with your user permissions; not sandboxed.\",\n      \"id\" : \"coding-questions\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Coding questions\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"drawing-pad\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Draw over read-only question references and send your working with learner submissions.\",\n      \"id\" : \"drawing-pad\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Drawing Pad\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : true,\n    \"id\" : \"flashcards\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Generate fact-recall cues from your knowledge graph and review them with FSRS-6. Generation uses your configured model and may incur cost. Native only; no Anki integration.\",\n      \"id\" : \"flashcards\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Flashcards\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"active\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"rich-code-blocks\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Static chemical structures, musical notation and technical diagrams from SMILES, ABC and TikZ code blocks.\",\n      \"id\" : \"rich-code-blocks\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Rich code blocks\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  } ]\n}"
+}, {
+  "step" : "POST /api/plugins/[id]/call invalid 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"Expected a JSON object\"\n}"
+}, {
+  "step" : "POST /api/plugins/[id]/call without operation 400",
+  "status" : 400,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"error\" : \"operation must be a nonempty string\"\n}"
+}, {
+  "step" : "OPTIONS documents/markdown",
+  "status" : 204,
+  "mediaType" : null,
+  "body" : ""
+}, {
+  "step" : "GET documents/markdown refused",
+  "status" : 405,
+  "mediaType" : null,
+  "body" : ""
+}, {
+  "step" : "PUT /api/plugins/[id] disable",
+  "status" : 200,
+  "mediaType" : "application/json",
+  "body" : "{\n  \"conflicts\" : [ ],\n  \"directory\" : \"<peer-home>/data/plugins\",\n  \"plugins\" : [ {\n    \"enabled\" : false,\n    \"id\" : \"coding-questions\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Teaching questions and coding practice with syntax highlighting and automatic tests using your installed tools. Runs local code with your user permissions; not sandboxed.\",\n      \"id\" : \"coding-questions\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Coding questions\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"drawing-pad\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Draw over read-only question references and send your working with learner submissions.\",\n      \"id\" : \"drawing-pad\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Drawing Pad\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"flashcards\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Generate fact-recall cues from your knowledge graph and review them with FSRS-6. Generation uses your configured model and may incur cost. Native only; no Anki integration.\",\n      \"id\" : \"flashcards\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Flashcards\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  }, {\n    \"enabled\" : false,\n    \"id\" : \"rich-code-blocks\",\n    \"manifest\" : {\n      \"apiVersion\" : 1,\n      \"backend\" : \"backend.cjs\",\n      \"description\" : \"Static chemical structures, musical notation and technical diagrams from SMILES, ABC and TikZ code blocks.\",\n      \"id\" : \"rich-code-blocks\",\n      \"main\" : \"main.js\",\n      \"minAppVersion\" : \"0.4.1\",\n      \"name\" : \"Rich code blocks\",\n      \"styles\" : \"styles.css\",\n      \"version\" : \"0.1.0\"\n    },\n    \"origin\" : \"core\",\n    \"revision\" : \"<sha256>\",\n    \"status\" : \"disabled\"\n  } ]\n}"
+} ]

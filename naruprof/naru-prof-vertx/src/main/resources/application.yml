@@ -2,11 +2,36 @@ spring:
   application:
     name: naru-prof-vertx
 
+# Production/integrated defaults: no profile id and no credentials. The Kong launcher injects
+# them per launch. Startup fails closed when any of them is missing.
+# For local work use the dev profile:  mvn spring-boot:run -Dspring-boot.run.profiles=dev
 naruprof:
   vertx:
     host: ${VERTX_HOST:127.0.0.1}
     port: ${VERTX_PORT:8081}
     naru-http-url: ${NARU_HTTP_URL:http://127.0.0.1:8082}
     twin-url: ${TWIN_URL:http://127.0.0.1:8083}
-    profile-id: ${NARUPROF_PROFILE_ID:development}
-    vertx-to-twin-token: ${VERTX_TO_TWIN_TOKEN:development-twin-token}
+    profile-id: ${NARUPROF_PROFILE_ID:}
+    demo-enabled: false
+    security:
+      gateway-token: ${GATEWAY_TO_VERTX_TOKEN:}
+      renderer-token: ${RENDERER_TO_VERTX_TOKEN:}
+      naru-token: ${VERTX_TO_NARU_TOKEN:}
+      twin-token: ${VERTX_TO_TWIN_TOKEN:}
+      # Original LearnHarness public-boundary inputs (src/server/desktop-access.ts)
+      desktop-api-secret: ${LH_DESKTOP_API_SECRET:}
+      desktop-server: ${LH_DESKTOP_SERVER:false}
+      allowed-hosts: ${LH_ALLOWED_HOSTS:}
+    peers:
+      naru-connect-timeout: 2s
+      naru-max-connections: 256
+      naru-keep-alive-timeout: 4s
+      twin-deadline: 2s
+      twin-max-connections: 8
+      twin-breaker-failure-threshold: 3
+      twin-breaker-open-duration: 10s
+      upload-refusal-grace: 2s
+      naru-breaker-failure-threshold: 5
+      naru-breaker-open-duration: 5s
+      naru-header-deadline: 30s
+      shutdown-grace: 10s

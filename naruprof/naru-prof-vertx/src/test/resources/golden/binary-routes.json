@@ -1,0 +1,132 @@
+[ {
+  "step" : "GET image snapshot not stored 404",
+  "status" : 404,
+  "headers" : {
+    "content-type" : "application/json"
+  },
+  "bytes" : 21,
+  "body" : "{\n  \"error\" : \"Not found\"\n}"
+}, {
+  "step" : "GET image malformed id 404",
+  "status" : 404,
+  "headers" : {
+    "content-type" : "application/json"
+  },
+  "bytes" : 21,
+  "body" : "{\n  \"error\" : \"Not found\"\n}"
+}, {
+  "step" : "GET image unknown snapshot 404",
+  "status" : 404,
+  "headers" : {
+    "content-type" : "application/json"
+  },
+  "bytes" : 21,
+  "body" : "{\n  \"error\" : \"Not found\"\n}"
+}, {
+  "step" : "GET image unknown chat 404",
+  "status" : 404,
+  "headers" : {
+    "content-type" : "application/json"
+  },
+  "bytes" : 21,
+  "body" : "{\n  \"error\" : \"Not found\"\n}"
+}, {
+  "step" : "GET markdown export",
+  "status" : 200,
+  "headers" : {
+    "content-disposition" : "attachment; filename=\"e-quivalent-fractions-1-2-2-4.md\"",
+    "content-type" : "text/markdown; charset=utf-8"
+  },
+  "bytes" : 139,
+  "body" : "# Équivalent fractions: ½ = 2/4\n\n### Learner\n\nWhy is one half two quarters?\n\n### Teacher\n\nBecause ½ = 2/4 — “both” name one ratio."
+}, {
+  "step" : "GET markdown unknown chat 404",
+  "status" : 404,
+  "headers" : {
+    "content-type" : "application/json"
+  },
+  "bytes" : 24,
+  "body" : "{\n  \"error\" : \"Unknown chat\"\n}"
+}, {
+  "step" : "GET asset nested",
+  "status" : 200,
+  "headers" : {
+    "cache-control" : "no-store",
+    "x-content-type-options" : "nosniff",
+    "content-type" : "text/javascript; charset=utf-8"
+  },
+  "bytes" : "<build-specific>",
+  "sha256" : "<build-specific>"
+}, {
+  "step" : "GET asset main.js",
+  "status" : 200,
+  "headers" : {
+    "cache-control" : "no-store",
+    "x-content-type-options" : "nosniff",
+    "content-type" : "text/javascript; charset=utf-8"
+  },
+  "bytes" : "<build-specific>",
+  "sha256" : "<build-specific>"
+}, {
+  "step" : "GET asset styles.css",
+  "status" : 200,
+  "headers" : {
+    "cache-control" : "no-store",
+    "x-content-type-options" : "nosniff",
+    "content-type" : "text/css; charset=utf-8"
+  },
+  "bytes" : "<build-specific>",
+  "sha256" : "<build-specific>"
+}, {
+  "step" : "HEAD asset",
+  "status" : 200,
+  "headers" : {
+    "cache-control" : "no-store",
+    "x-content-type-options" : "nosniff",
+    "content-type" : "text/javascript; charset=utf-8"
+  },
+  "bytes" : "<build-specific>",
+  "sha256" : "<build-specific>"
+}, {
+  "step" : "GET asset missing file",
+  "status" : 404,
+  "headers" : {
+    "cache-control" : "no-store",
+    "content-type" : "application/json"
+  },
+  "bytes" : 43,
+  "body" : "{\n  \"error\" : \"Plugin asset is not allowlisted\"\n}"
+}, {
+  "step" : "GET asset unknown plugin",
+  "status" : 404,
+  "headers" : {
+    "cache-control" : "no-store",
+    "content-type" : "application/json"
+  },
+  "bytes" : 42,
+  "body" : "{\n  \"error\" : \"Unknown plugin: no-such-plugin\"\n}"
+}, {
+  "step" : "GET asset encoded slash in a segment",
+  "status" : 400,
+  "headers" : {
+    "cache-control" : "no-store",
+    "content-type" : "application/json"
+  },
+  "bytes" : 37,
+  "body" : "{\n  \"error\" : \"Invalid plugin asset path\"\n}"
+}, {
+  "step" : "GET asset escaped traversal",
+  "status" : 405,
+  "headers" : { },
+  "bytes" : "<build-specific>",
+  "sha256" : "<build-specific>"
+}, {
+  "step" : "GET asset encoded traversal in a segment",
+  "status" : 400,
+  "headers" : {
+    "cache-control" : "no-store",
+    "content-type" : "application/json"
+  },
+  "bytes" : 37,
+  "body" : "{\n  \"error\" : \"Invalid plugin asset path\"\n}"
+} ]

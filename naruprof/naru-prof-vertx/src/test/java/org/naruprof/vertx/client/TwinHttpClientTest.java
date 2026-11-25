@@ -10,7 +10,7 @@ import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.naruprof.vertx.config.VertxProperties;
+import org.naruprof.vertx.config.TestProperties;
 import org.naruprof.vertx.contract.error.PeerFailure;
 
 class TwinHttpClientTest {
@@ -19,6 +19,7 @@ class TwinHttpClientTest {
     private HttpServer server;
     private volatile int status;
     private volatile String body;
+    private volatile boolean hang;
 
     @BeforeEach
     void startPeer() {
@@ -29,7 +30,9 @@ class TwinHttpClientTest {
         server = vertx.createHttpServer().requestHandler(request -> {
             assertThat(request.path()).isEqualTo("/internal/v1/profiles/profile-1/summary");
             assertThat(request.getHeader("Authorization")).isEqualTo("Bearer twin-secret");
-            request.response().setStatusCode(status).end(body);
+            if (!hang) {
+                request.response().setStatusCode(status).end(body);
+            }
         });
         server.listen(0).toCompletionStage().toCompletableFuture().join();
     }
@@ -58,7 +61,7 @@ class TwinHttpClientTest {
         assertThatThrownBy(() -> client().summary().toCompletableFuture().join())
                 .isInstanceOf(CompletionException.class)
                 .hasCauseInstanceOf(PeerFailure.class)
-                .hasRootCauseMessage("Twin unavailable: {\"code\":\"twin_unavailable\"}");
+                .hasRootCauseMessage("twin_unavailable");
     }
 
     @Test
@@ -69,17 +72,74 @@ class TwinHttpClientTest {
         assertThatThrownBy(() -> client().summary().toCompletableFuture().join())
                 .isInstanceOf(CompletionException.class)
                 .hasCauseInstanceOf(PeerFailure.class)
-                .hasRootCauseMessage("Twin profile missing: {\"code\":\"twin_missing\"}");
+                .hasRootCauseMessage("twin_missing");
+    }
+
+    @Test
+    void rejectsASummaryForADifferentProfile() {
+        body = body.replace("profile-1", "profile-2");
+
+        assertThatThrownBy(() -> client().summary().toCompletableFuture().join())
+                .hasCauseInstanceOf(PeerFailure.class)
+                .satisfies(error -> assertThat(((PeerFailure) error.getCause()).kind())
+                        .isEqualTo(PeerFailure.Kind.INVALID_RESPONSE));
+    }
+
+    @Test
+    void boundsAStuckTwinWithTheConfiguredDeadline() {
+        hang = true;
+        long started = System.nanoTime();
+
+        assertThatThrownBy(() -> client().summary().toCompletableFuture().join())
+                .hasCauseInstanceOf(PeerFailure.class)
+                .satisfies(error -> assertThat(((PeerFailure) error.getCause()).kind())
+                        .isEqualTo(PeerFailure.Kind.DEADLINE_EXCEEDED));
+        assertThat(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started))
+                .isLessThan(2_000);
+    }
+
+    @Test
+    void opensTheCircuitAfterRepeatedTransportFailuresAndProbesAfterCooldown() throws Exception {
+        int closedPort;
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        client = vertx.createHttpClient();
+        TwinHttpClient twin = new TwinHttpClient(vertx, client, TestProperties.of(8081,
+                URI.create("http://127.0.0.1:8082"), URI.create("http://127.0.0.1:" + closedPort), "profile-1"));
+
+        // fastPeers(): threshold 2, open for 300 ms.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> twin.summary().toCompletableFuture().join())
+                    .hasRootCauseInstanceOf(java.net.ConnectException.class);
+        }
+        assertThatThrownBy(() -> twin.summary().toCompletableFuture().join())
+                .hasCauseInstanceOf(PeerFailure.class)
+                .hasRootCauseMessage("Twin circuit open");
+
+        Thread.sleep(350);
+        assertThatThrownBy(() -> twin.summary().toCompletableFuture().join())
+                .as("half-open probe reaches the peer again")
+                .hasRootCauseInstanceOf(java.net.ConnectException.class);
+    }
+
+    @Test
+    void twinAnswersDoNotTripTheBreaker() {
+        status = 503;
+        body = "{\"code\":\"twin_unavailable\"}";
+        TwinHttpClient twin = client();
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThatThrownBy(() -> twin.summary().toCompletableFuture().join())
+                    .hasRootCauseMessage("twin_unavailable");
+        }
     }
 
     private TwinHttpClient client() {
         client = vertx.createHttpClient();
-        return new TwinHttpClient(client, new VertxProperties(
-                    8081,
-                    "127.0.0.1",
-                    URI.create("http://127.0.0.1:8082"),
-                    URI.create("http://127.0.0.1:" + server.actualPort()),
-                    "profile-1",
-                    "twin-secret"));
+        return new TwinHttpClient(vertx, client, TestProperties.of(
+                8081,
+                URI.create("http://127.0.0.1:8082"),
+                URI.create("http://127.0.0.1:" + server.actualPort()),
+                "profile-1"));
     }
 }

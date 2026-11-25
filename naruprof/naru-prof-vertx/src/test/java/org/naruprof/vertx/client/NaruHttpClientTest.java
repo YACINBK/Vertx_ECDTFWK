@@ -16,7 +16,7 @@ import java.util.concurrent.Flow;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.naruprof.vertx.config.VertxProperties;
+import org.naruprof.vertx.config.TestProperties;
 import org.naruprof.vertx.adapter.PublicRequestTranslator;
 import org.naruprof.vertx.adapter.PublicResponseWriter;
 import org.naruprof.vertx.contract.transport.FacadeRequest;
@@ -88,9 +88,7 @@ class NaruHttpClientTest {
     void forwardsFinitePublicRequestBodyThroughNaruTransport() throws Exception {
         client = vertx.createHttpClient();
         NaruHttpClient naruClient = new NaruHttpClient(client,
-                new VertxProperties(8081, "127.0.0.1",
-                        URI.create("http://127.0.0.1:" + server.actualPort()),
-                        URI.create("http://127.0.0.1:8083"), "development", "twin-token"));
+                TestProperties.of(8081, URI.create("http://127.0.0.1:" + server.actualPort()), URI.create("http://127.0.0.1:8083"), "development"));
         Router router = Router.router(vertx);
         router.route("/api/*").handler(context ->
                 naruClient.exchange(new PublicRequestTranslator().translate(context))
@@ -119,9 +117,7 @@ class NaruHttpClientTest {
     void forwardsPartialSseBeforeNaruPeerSettlesThroughPublicHttp() throws Exception {
         client = vertx.createHttpClient();
         NaruHttpClient naruClient = new NaruHttpClient(client,
-                new VertxProperties(8081, "127.0.0.1",
-                        URI.create("http://127.0.0.1:" + server.actualPort()),
-                        URI.create("http://127.0.0.1:8083"), "development", "twin-token"));
+                TestProperties.of(8081, URI.create("http://127.0.0.1:" + server.actualPort()), URI.create("http://127.0.0.1:8083"), "development"));
         Router router = Router.router(vertx);
         router.route("/api/*").handler(context ->
                 naruClient.exchange(new PublicRequestTranslator().translate(context))
@@ -164,9 +160,7 @@ class NaruHttpClientTest {
     void disconnectsFirstPublicViewAndReattachesSecondViewToSameNaruTurn() throws Exception {
         client = vertx.createHttpClient();
         NaruHttpClient naruClient = new NaruHttpClient(client,
-                new VertxProperties(8081, "127.0.0.1",
-                        URI.create("http://127.0.0.1:" + server.actualPort()),
-                        URI.create("http://127.0.0.1:8083"), "development", "twin-token"));
+                TestProperties.of(8081, URI.create("http://127.0.0.1:" + server.actualPort()), URI.create("http://127.0.0.1:8083"), "development"));
         Router router = Router.router(vertx);
         router.route("/api/*").handler(context ->
                 naruClient.exchange(new PublicRequestTranslator().translate(context))
@@ -231,16 +225,14 @@ class NaruHttpClientTest {
     void forwardsStreamingRequestMetadataAndExposesStreamingResponse() throws Exception {
         client = vertx.createHttpClient();
         NaruHttpClient naruClient = new NaruHttpClient(client,
-                new VertxProperties(8081, "127.0.0.1",
-                        URI.create("http://127.0.0.1:" + server.actualPort()),
-                        URI.create("http://127.0.0.1:8083"), "development", "twin-token"));
+                TestProperties.of(8081, URI.create("http://127.0.0.1:" + server.actualPort()), URI.create("http://127.0.0.1:8083"), "development"));
 
         FacadeResponse response = naruClient.exchange(new FacadeRequest(
                 HttpMethod.POST,
                 "/api/fixture",
                 List.of(new org.naruprof.vertx.contract.transport.QueryParameter("q", "one"),
                         new org.naruprof.vertx.contract.transport.QueryParameter("q", "two")),
-                List.of(new Header("X-Test", "header")),
+                List.of(new Header("X-Test", "header"), new Header("Transfer-Encoding", "chunked")),
                 body("first", "second"))).toCompletableFuture().get();
 
         StringBuilder received = new StringBuilder();
@@ -265,9 +257,7 @@ class NaruHttpClientTest {
     void deliversPartialResponseWhenSubscriberRequestsIt() throws Exception {
         client = vertx.createHttpClient();
         NaruHttpClient naruClient = new NaruHttpClient(client,
-                new VertxProperties(8081, "127.0.0.1",
-                        URI.create("http://127.0.0.1:" + server.actualPort()),
-                        URI.create("http://127.0.0.1:8083"), "development", "twin-token"));
+                TestProperties.of(8081, URI.create("http://127.0.0.1:" + server.actualPort()), URI.create("http://127.0.0.1:8083"), "development"));
 
         FacadeResponse response = naruClient.exchange(new FacadeRequest(
                 HttpMethod.GET, "/api/stream", List.of(), List.of(), body()))

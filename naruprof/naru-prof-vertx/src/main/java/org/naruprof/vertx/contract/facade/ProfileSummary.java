@@ -1,5 +1,6 @@
 package org.naruprof.vertx.contract.facade;
 
+import java.math.BigInteger;
 import java.util.Objects;
 
 public record ProfileSummary(
@@ -26,10 +27,17 @@ public record ProfileSummary(
         }
     }
 
+    /** Unsigned decimal string within uint64 (contract: lossless interchange, validate bounds). */
     private static void requireDecimal(String value, String name) {
         Objects.requireNonNull(value, name);
-        if (value.isBlank() || !value.chars().allMatch(Character::isDigit)) {
+        // ASCII only: Character.isDigit would also accept e.g. Arabic-Indic or fullwidth digits.
+        if (value.isEmpty() || !value.chars().allMatch(c -> c >= '0' && c <= '9')) {
             throw new IllegalArgumentException(name + " must be an unsigned decimal string");
         }
+        if (new BigInteger(value).compareTo(UINT64_MAX) > 0) {
+            throw new IllegalArgumentException(name + " exceeds uint64");
+        }
     }
+
+    private static final BigInteger UINT64_MAX = new BigInteger("18446744073709551615");
 }

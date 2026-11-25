@@ -70,4 +70,16 @@ class ContractTypesTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("status");
     }
+
+    @Test
+    void profileSummaryAcceptsUint64DecimalsOnly() {
+        new ProfileSummary("p", "18446744073709551615", "0", "0", "0", "0");
+        assertThatThrownBy(() -> new ProfileSummary("p", "18446744073709551616", "0", "0", "0", "0"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ProfileSummary("p", "\u0663", "0", "0", "0", "0"))
+                .as("non-ASCII digits")
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ProfileSummary("p", "-1", "0", "0", "0", "0"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

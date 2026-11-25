@@ -1,0 +1,24 @@
+{
+  "backpressure" : {
+    "streamBytes" : 268435456,
+    "inFlightDepthBytesWhilePaused" : 9040078,
+    "peerProgressDuringPausedSecondBytes" : 0,
+    "drainThroughputMiBPerSecond" : 529
+  },
+  "frameLatencyMicros" : {
+    "producerIntervalMs" : 50,
+    "p50" : 2122,
+    "firstFrame" : 1364,
+    "p95" : 2575,
+    "frames" : 20,
+    "max" : 2894
+  },
+  "isolationMicros" : {
+    "underStallP50" : 433,
+    "underStallP95" : 1015,
+    "quietP50" : 654,
+    "quietP95" : 1541,
+    "stalledStreams" : 4,
+    "requestsPerSample" : 100
+  }
+}

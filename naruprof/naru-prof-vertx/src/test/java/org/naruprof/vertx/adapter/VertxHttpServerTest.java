@@ -13,6 +13,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.naruprof.vertx.config.TestProperties;
 import org.naruprof.vertx.config.VertxProperties;
 import org.naruprof.vertx.contract.error.PeerFailure;
 import org.naruprof.vertx.contract.facade.ProfileSummary;
@@ -47,7 +48,7 @@ class VertxHttpServerTest {
         start(() -> CompletableFuture.completedFuture(new ProfileSummary(
                 "profile-1", "3", "1", "1", "2", "1")));
 
-        var response = webClient().get(18082, "127.0.0.1", "/api/naruprof/twin/summary")
+        var response = get("/api/naruprof/twin/summary")
                 .send().toCompletionStage().toCompletableFuture().join();
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -62,7 +63,7 @@ class VertxHttpServerTest {
         start(() -> CompletableFuture.failedFuture(
                 new PeerFailure(PeerFailure.Kind.UNAVAILABLE, "twin unavailable")));
 
-        var response = webClient().get(18082, "127.0.0.1", "/api/naruprof/twin/summary")
+        var response = get("/api/naruprof/twin/summary")
                 .send().toCompletionStage().toCompletableFuture().join();
 
         assertThat(response.statusCode()).isEqualTo(503);
@@ -75,7 +76,7 @@ class VertxHttpServerTest {
         start(() -> CompletableFuture.completedFuture(new ProfileSummary(
                 "profile-1", "3", "1", "1", "2", "1")));
 
-        var response = webClient().get(18082, "127.0.0.1", "/demo")
+        var response = get("/demo")
                 .send().toCompletionStage().toCompletableFuture().join();
 
         assertThat(response.statusCode()).isEqualTo(200);
@@ -134,7 +135,7 @@ class VertxHttpServerTest {
         };
         start(facade);
 
-        var response = webClient().post(18082, "127.0.0.1", "/api/chat")
+        var response = post("/api/chat")
                 .addQueryParam("mode", "teaching")
                 .addQueryParam("mode", "stream")
                 .putHeader("X-Test", "header")
@@ -157,6 +158,7 @@ class VertxHttpServerTest {
     @Test
     void forwardsChatAdmissionBodyAndPreservesSseResponse() {
         CompletableFuture<String> capturedBody = new CompletableFuture<>();
+        CompletableFuture<Void> bodyRead = new CompletableFuture<>();
         start(new PublicApplicationFacade() {
             @Override
             public CompletionStage<FacadeResponse> forward(FacadeRequest request) {
@@ -177,9 +179,13 @@ class VertxHttpServerTest {
                         capturedBody.completeExceptionally(error);
                     }
 
-                    @Override public void onComplete() { }
+                    @Override public void onComplete() {
+                        bodyRead.complete(null);
+                    }
                 });
-                return CompletableFuture.completedFuture(new FacadeResponse(
+                // Like LearnHarness handlers (and their NARU ports): answer after reading the body.
+                // A peer that answers first gets the rest of the body abandoned.
+                return bodyRead.thenApply(ignored -> new FacadeResponse(
                         200,
                         List.of(
                                 new Header("Content-Type", "text/event-stream"),
@@ -194,7 +200,7 @@ class VertxHttpServerTest {
             }
         });
 
-        var response = webClient().post(18082, "127.0.0.1", "/api/chat")
+        var response = post("/api/chat")
                 .sendJsonObject(new io.vertx.core.json.JsonObject()
                         .put("chatId", "chat_1")
                         .put("input", new io.vertx.core.json.JsonObject()
@@ -232,7 +238,7 @@ class VertxHttpServerTest {
             }
         });
 
-        var response = webClient().get(18082, "127.0.0.1", "/api/chats/chat_1/stream")
+        var response = get("/api/chats/chat_1/stream")
                 .send().toCompletionStage().toCompletableFuture().join();
 
         assertThat(forwarded.join().method()).isEqualTo(
@@ -245,42 +251,42 @@ class VertxHttpServerTest {
     }
 
     @Test
-    void validatesJobsChatIdBeforeForwarding() {
-        CompletableFuture<FacadeRequest> forwarded = new CompletableFuture<>();
-        PublicApplicationFacade facade = forwardingFacade(forwarded);
-        start(facade);
-
-        var missing = webClient().get(18082, "127.0.0.1", "/api/jobs")
-                .send().toCompletionStage().toCompletableFuture().join();
-        var invalid = webClient().get(18082, "127.0.0.1", "/api/jobs")
-                .addQueryParam("chatId", "bad/id")
-                .send().toCompletionStage().toCompletableFuture().join();
-        var wrongMethod = webClient().post(18082, "127.0.0.1", "/api/jobs")
-                .send().toCompletionStage().toCompletableFuture().join();
-
-        assertThat(missing.statusCode()).isEqualTo(400);
-        assertThat(missing.body().toString())
-                .isEqualTo("{\"error\":\"chatId query parameter is required\"}");
-        assertThat(invalid.statusCode()).isEqualTo(400);
-        assertThat(invalid.body().toString()).isEqualTo("{\"error\":\"Invalid chatId\"}");
-        assertThat(wrongMethod.statusCode()).isEqualTo(405);
-        assertThat(wrongMethod.getHeader("allow")).isEqualTo("GET");
-        assertThat(forwarded).isNotCompleted();
-    }
-
-    @Test
-    void forwardsValidJobsChatId() {
+    void forwardsJobsRequestsUnvalidatedBecauseNaruOwnsTheirOutcome() {
         CompletableFuture<FacadeRequest> forwarded = new CompletableFuture<>();
         start(forwardingFacade(forwarded));
 
-        var response = webClient().get(18082, "127.0.0.1", "/api/jobs")
-                .addQueryParam("chatId", "chat_1")
+        var invalid = get("/api/jobs")
+                .addQueryParam("chatId", "bad/id")
                 .send().toCompletionStage().toCompletableFuture().join();
 
-        assertThat(response.statusCode()).isEqualTo(202);
+        assertThat(invalid.statusCode()).isEqualTo(202);
         assertThat(forwarded.join().query())
                 .extracting(value -> value.value())
-                .containsExactly("chat_1");
+                .containsExactly("bad/id");
+    }
+
+    @Test
+    void forwardsJobsMethodRefusalToNaru() {
+        CompletableFuture<FacadeRequest> forwarded = new CompletableFuture<>();
+        start(forwardingFacade(forwarded));
+
+        post("/api/jobs").send().toCompletionStage().toCompletableFuture().join();
+
+        assertThat(forwarded.join().method())
+                .isEqualTo(org.naruprof.vertx.contract.transport.HttpMethod.POST);
+    }
+
+    @Test
+    void demoIsNotServedUnlessEnabled() {
+        server = new VertxHttpServer(vertx, TestProperties.of(18082,
+                URI.create("http://127.0.0.1:8082"), URI.create("http://127.0.0.1:8083"), "profile-1"),
+                forwardingFacade(new CompletableFuture<>()), new PublicRequestTranslator(), new PublicResponseWriter());
+        server.start();
+
+        var response = webClient().get(18082, "127.0.0.1", "/demo")
+                .send().toCompletionStage().toCompletableFuture().join();
+
+        assertThat(response.statusCode()).isEqualTo(404);
     }
 
     private void start(TwinSummaryProvider provider) {
@@ -295,27 +301,32 @@ class VertxHttpServerTest {
                 return provider.get();
             }
         };
-        server = new VertxHttpServer(vertx, new VertxProperties(
-                18082,
-                "127.0.0.1",
-                URI.create("http://127.0.0.1:8082"),
-                URI.create("http://127.0.0.1:8083"),
-                "profile-1",
-                "twin-secret"), facade, new PublicRequestTranslator(), new PublicResponseWriter());
+        server = new VertxHttpServer(vertx, demoProperties(), facade, new PublicRequestTranslator(), new PublicResponseWriter());
         server.start();
         awaitRunning();
     }
 
     private void start(PublicApplicationFacade facade) {
-        server = new VertxHttpServer(vertx, new VertxProperties(
-                18082,
-                "127.0.0.1",
-                URI.create("http://127.0.0.1:8082"),
-                URI.create("http://127.0.0.1:8083"),
-                "profile-1",
-                "twin-secret"), facade, new PublicRequestTranslator(), new PublicResponseWriter());
+        server = new VertxHttpServer(vertx, demoProperties(), facade, new PublicRequestTranslator(), new PublicResponseWriter());
         server.start();
         awaitRunning();
+    }
+
+    private static VertxProperties demoProperties() {
+        VertxProperties base = TestProperties.of(18082,
+                URI.create("http://127.0.0.1:8082"), URI.create("http://127.0.0.1:8083"), "profile-1");
+        return new VertxProperties(base.port(), base.host(), base.naruHttpUrl(), base.twinUrl(),
+                base.profileId(), base.security(), base.peers(), true);
+    }
+
+    private io.vertx.ext.web.client.HttpRequest<io.vertx.core.buffer.Buffer> get(String path) {
+        return webClient().get(18082, "127.0.0.1", path)
+                .putHeader("Authorization", "Bearer " + TestProperties.GATEWAY_TOKEN);
+    }
+
+    private io.vertx.ext.web.client.HttpRequest<io.vertx.core.buffer.Buffer> post(String path) {
+        return webClient().post(18082, "127.0.0.1", path)
+                .putHeader("Authorization", "Bearer " + TestProperties.GATEWAY_TOKEN);
     }
 
     private static PublicApplicationFacade forwardingFacade(CompletableFuture<FacadeRequest> forwarded) {

@@ -1,0 +1,165 @@
+{
+	"startedAt": "2026-11-25T07:40:03.221Z",
+	"checks": [
+		{
+			"name": "model configured through the single origin",
+			"ok": true
+		},
+		{
+			"name": "appearance set to the dark theme \"catppuccin-frappe\"",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "home SSR 200 with the dark theme class on <html> (first paint)",
+			"ok": true,
+			"htmlTag": "<html lang=\"en\" class=\"dark seOt1q_variable fFk80G_variable\" style=\"--background:#303446;--foreground:#c6d0f5;--card:#414559;--card-foreground:#c6d0f5;--popover:#414559;--popover-foreground:#c6d0f5;--primary:#c6d0f5;--primary-foreground:#303446;--secondary:#414559;--secondary-foreground:#c6d0f5;--mu"
+		},
+		{
+			"name": "home SSR carries theme CSS variables inline (no wrong first frame)",
+			"ok": true
+		},
+		{
+			"name": "direct navigation to /chat/{id} renders via the facade",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "direct navigation to an unknown chat is a 404",
+			"ok": true,
+			"status": 404
+		},
+		{
+			"name": "the renderer itself refuses /api (no legacy handler runs)",
+			"ok": true,
+			"status": 404,
+			"body": "{\"error\":\"The application API is served by the NaruProf facade, not by the renderer.\"}"
+		},
+		{
+			"name": "browser first paint uses the dark theme class",
+			"ok": true,
+			"htmlClass": "dark seOt1q_variable fFk80G_variable",
+			"background": "rgb(48, 52, 70)"
+		},
+		{
+			"name": "turn admitted through the facade",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "the open window shows the first streamed frame before completion",
+			"ok": true
+		},
+		{
+			"name": "the open window shows the settled answer",
+			"ok": true
+		},
+		{
+			"name": "reload (direct navigation) shows exactly one copy of the settled answer",
+			"ok": true,
+			"copies": 1
+		},
+		{
+			"name": "after hydration the reloaded window shows the configured model",
+			"ok": true
+		},
+		{
+			"name": "the coding-questions plugin is enabled through the facade",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "the scripted lesson is admitted (probe → plan → coding question)",
+			"ok": true
+		},
+		{
+			"name": "the window shows the probe assessment, the plan and the pending coding question",
+			"ok": true
+		},
+		{
+			"name": "the pending plugin question survives a reload (served through the facade)",
+			"ok": true
+		},
+		{
+			"name": "opening the question shows the plugin's code editor and a Submit answer control",
+			"ok": true
+		},
+		{
+			"name": "the learner's code is in the plugin editor",
+			"ok": true,
+			"typed": "function half(n) { return n / 2; }"
+		},
+		{
+			"name": "submitting in the window reaches the teacher and its feedback streams in",
+			"ok": true
+		},
+		{
+			"name": "the plugin's own test run passed on the learner's code (answered card shows TESTS PASSED)",
+			"ok": true
+		},
+		{
+			"name": "after reload the question is answered (no pending card) and the feedback appears exactly once",
+			"ok": true,
+			"feedbackCopies": 1,
+			"pendingCard": false
+		},
+		{
+			"name": "a streamed fenced code block renders as a highlighted code block",
+			"ok": true,
+			"codeBlock": true,
+			"highlightedTokens": 23,
+			"katex": 1,
+			"rawFenceVisible": false,
+			"rawMathVisible": false
+		},
+		{
+			"name": "streamed maths renders with KaTeX",
+			"ok": true,
+			"codeBlock": true,
+			"highlightedTokens": 23,
+			"katex": 1,
+			"rawFenceVisible": false,
+			"rawMathVisible": false
+		},
+		{
+			"name": "the renderer never wrote to its legacy data directory",
+			"ok": true,
+			"entries": []
+		}
+	],
+	"legacyDataDir": {
+		"mode": "000"
+	},
+	"ports": {
+		"naru": 36681,
+		"vertx": 45205,
+		"renderer": 46085,
+		"origin": "http://127.0.0.1:42059"
+	},
+	"renderTimings": {
+		"note": "before = original monolith (reads its own store); after = NaruProf renderer via the Vert.x facade through the single origin; same machine, same data",
+		"home": {
+			"before": {
+				"medianMs": 6.7,
+				"p95Ms": 10.6
+			},
+			"after": {
+				"medianMs": 14.2,
+				"p95Ms": 19.2
+			}
+		},
+		"chatDirectNavigation": {
+			"before": {
+				"medianMs": 5.5,
+				"p95Ms": 7.6
+			},
+			"after": {
+				"medianMs": 13.1,
+				"p95Ms": 17.9
+			}
+		}
+	},
+	"subscribedBeforeAdmission": true,
+	"finishedAt": "2026-11-25T07:40:13.554Z",
+	"passed": true
+}
