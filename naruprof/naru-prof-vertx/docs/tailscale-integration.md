@@ -184,6 +184,29 @@ Give the NARU and Kong owners our facade URL `http://<VERTX_TS_IP>:8081`, the re
   backpressure. Closing a viewer releases only its subscription and never aborts inference.
 - **Desktop mode** stays single-machine. Do not point a desktop window at a remote Kong.
 
+### 6.4 Secure context over plain HTTP (found in the first team run, 2026-11-25)
+
+Browsers expose some APIs only on HTTPS or `localhost`. LearnHarness uses `crypto.randomUUID()` to
+give every new message an ID, so on `http://<KONG_TS_IP>:8080` the send throws before
+`POST /api/chat` and the page stays on "Thinking…". The copy-to-clipboard button has the same limit.
+The original app always ran on `localhost`, so it never met this.
+
+**For testing (no code change):** each tester marks the Kong origin as secure once in a
+Chromium-based browser:
+
+1. Open `chrome://flags/#unsafely-treat-insecure-origin-as-secure` (Edge: `edge://flags/…`,
+   Brave: `brave://flags/…`).
+2. Enter `http://<KONG_TS_IP>:8080`, set the entry to **Enabled**, then click **Relaunch**.
+3. Check in the developer console: `isSecureContext` should print `true`.
+4. In Brave, if requests still fail, turn Shields off for that address.
+
+Firefox has no such setting.
+
+**Lasting fix (team decision):** Kong terminates HTTPS with a Tailscale certificate
+(`tailscale cert kong-box.<tailnet>.ts.net`) and sends `X-Forwarded-Proto: https`. Testers then open
+`https://kong-box.<tailnet>.ts.net:8080`, and that name joins `LH_ALLOWED_HOSTS`. This changes the
+handoff's agreed `http://` origin.
+
 ## 7. What is still open
 
 - **NARU feature blockers.** NARU implements 45 of the 69 application method/path pairs (handoff
@@ -210,3 +233,6 @@ Give the NARU and Kong owners our facade URL `http://<VERTX_TS_IP>:8081`, the re
 | 503 `naru_unavailable` | NARU unreachable, or its circuit is open | Fix connectivity. The circuit probes again after 5 s. |
 | 503 `twin_unavailable`, learning works | twin initializing, Ditto down, or the 2 s deadline missed on a relayed path | Expected degradation. Check twin readiness and `tailscale ping`. |
 | Renderer pages 500, API fine | renderer cannot reach `VERTX_URL` | Must be the tailnet address, not `127.0.0.1`. |
+| Message stays on "Thinking…" and the composer shows `crypto.randomUUID is not a function` | `http://<KONG_TS_IP>:8080` is not a secure context, so the browser hides `crypto.randomUUID` and the message is never sent | For testing, mark the origin as secure in the tester's browser (§6.4). Lasting fix: Kong-terminated HTTPS (team decision). |
+| Page shows "This page couldn't load" (React error #441) | a server render failed because Vert.x answered 503: NARU was restarting, or its circuit was open | Keep NARU running; the page recovers on reload once NARU answers. |
+| Answer comes back empty, or quiz options read "Option A/B/C/D" | NARU's model context is too small (usage near 4096 tokens), so the prompt and tool examples are cut | NARU side: raise the model context (e.g. Ollama `num_ctx` ≥ 16384) or use a stronger model. |

@@ -363,3 +363,16 @@ The finished work was checked against the Pyramid whitepaper, the PetStore examp
   - `npm run start:integrated` for the renderer's bind address.
 
   Everything else in the handoff was already implemented and tested (see the PR).
+
+**First team run (2026-11-25).** `scripts/naruprof-team-run.sh check` passed 16/16 with the real
+NARU, twin and Kong. Learning works end to end through Kong (`POST /api/chat` → `{"ok":true}`,
+stream attached, twin read through Kong). Findings:
+
+| Finding | Owner | Status |
+|---|---|---|
+| Home page crashed on NARU's 404 for `GET /api/graph/costs` | Vert.x team (renderer) | Fixed: the readers tolerate refused routes (§5). |
+| Sending stuck on "Thinking…" (`crypto.randomUUID` unavailable on plain-HTTP origin) | Kong + team | Workaround: browser secure-origin setting (tailscale-integration.md §6.4). Lasting fix: Kong HTTPS, a team decision. |
+| Empty answers and quiz options shown as "Option A/B/C/D" (model swaps `label`/`value`) | NARU | Context window of 4096 tokens is too small for the teaching prompt; raise `num_ctx` or use a stronger model. Renderer correctly shows `label`. |
+| Intermittent 503 / React #441 while NARU restarts | NARU | Keep NARU running during tests. |
+| Slow loads (all paths relayed through DERP) | all owners | Allow direct Tailscale UDP (Windows Firewall) or share a network. |
+| 24 NARU method/path pairs still missing | NARU | Tracked in §5. |
