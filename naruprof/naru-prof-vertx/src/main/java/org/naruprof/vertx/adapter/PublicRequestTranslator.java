@@ -15,9 +15,7 @@ import org.naruprof.vertx.contract.transport.Header;
 import org.naruprof.vertx.contract.transport.HttpMethod;
 import org.naruprof.vertx.contract.transport.QueryParameter;
 import org.naruprof.vertx.contract.transport.RequestBody;
-import org.springframework.stereotype.Component;
 
-@Component
 public final class PublicRequestTranslator {
     private static final String PROGRESS = "naruprof.bodyProgress";
 

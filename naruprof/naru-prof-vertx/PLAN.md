@@ -35,7 +35,7 @@ discussed when the four modules are integrated.
 
 | Choice | Source clause |
 |---|---|
-| Vert.x enforces the source's per-route upload limits while the body streams (25 MB import; 26/25/2 MiB documents; 16 KiB subscriptions; 64 KiB custom provider). | "Bound uploads as they stream and retain the source's per-route limits" |
+| Vert.x enforces the source's per-route upload limits while the body streams. Checking the source gave five request-body limits: import 26 MiB, documents 26 MiB, subscriptions 16 KiB, custom provider 64 KiB, graph sources 64 KiB (answered 400). The documents file and converted-markdown limits are decisions NARU makes after reading. | "Bound uploads as they stream and retain the source's per-route limits" |
 | Forward the raw query string verbatim (no decode/re-encode). | "ordered query values" |
 | The adapted renderer lives in `naru-prof-vertx/learnharness/`; the original checkout stays read-only. | "Ship working renderer … within this module"; "Use the original checkout as a read-only baseline" |
 
@@ -176,7 +176,7 @@ Original Phase 4 scope:
 - Graceful shutdown drains streams within a bound.
 - **Exit:** NARU-down / twin-down / both-down keep the documented status codes; a twin outage never touches learning routes.
 
-### Phase 5: Renderer adaptation (L): **core DONE 2026-11-24**
+### Phase 5: Renderer adaptation (L): **DONE 2026-11-25** (core 2026-11-24, leftovers and two-window evidence 2026-11-25)
 
 Delivered in `learnharness/` (10 files changed and 3 new vs the pristine baseline):
 - `lib/facade-reads.ts`: the four entry points read through Vert.x with `RENDERER_TO_VERTX_TOKEN`. Each value is the same one the pages read in-process (`GET /api/settings` → settings record; settings + `GET /api/themes` → theme boot via the same `src/core` functions; `GET /api/chats/{id}` → record + `turnInFlight`/`compacting`/`turnError`). No contract change: these are the existing routes the renderer credential is limited to.
@@ -207,9 +207,15 @@ Before/after render timings are recorded: median about 6 ms → about 13–15 ms
 
 Evidence: screenshots 5–9 in `evidence/phase5/`; 25 checks, 5 consecutive green runs.
 
-Still open in Phase 5:
-- the Next.js advisory decision for the shipped renderer (§5);
-- the renderer is not yet tracked in git (see below).
+**Two-window milestone, rendered (2026-11-25, pre-integration audit).** The same harness opens two windows on one chat:
+- both show the lesson mid-stream;
+- window A disconnects (its streams close) while B keeps receiving;
+- A reconnects before settlement and catches up on the part it missed;
+- both settle with exactly one copy of every part, and still do after a reload.
+
+7 checks; the harness now has 32 checks, screenshots 10–13.
+
+Still open in Phase 5: the Next.js advisory decision for the shipped renderer (§5).
 
 Original Phase 5 scope:
 *Can start right after Phase 1 and interleave with Phase 2.*
@@ -225,7 +231,9 @@ Original Phase 5 scope:
 - Puppeteer evidence: first-paint theme, direct navigation, plugin question → submit → reload, first stream frame before completion, before/after timings.
 - **Exit:** named suites green; Puppeteer evidence attached; zero `src/server` imports reachable from pages.
 
-### Phase 6: Electron integration (L): **core DONE 2026-11-24** (plan below approved as written)
+### Phase 6: Electron integration (L): **DONE 2026-11-25** (plan below approved as written; exit criterion revised, see next paragraph)
+
+**Exit criterion revised (user decision, 2026-11-25).** The original exit asked for create → stream → detach → reattach → settle "in headless Electron". The desktop app is single-window by design, unchanged from the original: a second launch only focuses the window, `window.open` is refused, and in desktop mode a plain browser tab is refused by the access policy. So two desktop windows cannot exist. The user chose to prove the lesson in **two browser windows** through the full stack (Phase 5 harness). The real Electron main stays covered for startup, supervision, capability, IPC, shutdown and upgrade by `naruprof-desktop-e2e.mjs`.
 
 Delivered:
 - `electron/launcher.cjs` (new): resolution, the drop-in env, spawn with IPC, the readiness gate (page AND capability-gated API), the bounded idempotent stop, and facade JSON reads.
@@ -308,6 +316,27 @@ Critical path: **1 → 5 → 6 → 7**. The renderer and Electron work is the lo
 | Error body for an unreachable NARU | `503 {"error":…,"code":"naru_unavailable"}`. |
 | Correlation header | `X-Request-Id`: validated or generated, forwarded to NARU and echoed. |
 
+| Who owns the Java client for NARU? | In the Pyramid, a module publishes its own remote client (`service-rest-cli`). The contract publishes NARU only as an HTTP route inventory, so Vert.x carries its own `NaruHttpClient`. NARU could publish it at integration. |
+| Split this module into Maven sub-projects? | Layering is enforced by 8 ArchUnit rules at test time; the whitepaper prefers compile-time isolation through sub-projects (`contract`, `service`, `adapter`, `client`, `assembly`). Changes the build layout other teams see, so it is a team decision. |
+
 ## 6. Working agreement
 - Small commits per phase step, with tests in the same commit as the behaviour.
 - STATUS.md is updated at each phase exit. REVIEW.md stays the historical record.
+
+## 7. Pre-integration audit (2026-11-25)
+
+The finished work was checked against the Pyramid whitepaper, the PetStore example, the assignment and the integration contract.
+
+**Pyramid mapping (verified on the import graph and by ArchUnit):** web adapter (`adapter`) → published facade (`contract/facade/PublicApplicationFacade` + DTOs) → service implementation (`service`) → peer contracts (`NaruFacade`, `TwinSummaryFacade`, the DAL API role) → remote clients (`client`, the `dal-http` / rest-client role, as PetStore's `PetCatalogModuleRestCli`) → assembly (`assembly`). No layer skipping; NARU is a hard dependency and the twin an optional one that degrades gracefully; Vert.x owns no data.
+
+**Fixed in this audit:**
+1. **Renderer calls carry no browser context.** Contract: "Vert.x reconstructs the public browser context only for the trusted Kong caller." Renderer (SSR) calls used to drop only `X-Forwarded-Proto`; they now also drop `Origin`, `Sec-Fetch-*` and `x-learnharness-*`. Test: `browserContextIsReconstructedOnlyForTheGateway`, mutation-checked.
+2. **Wiring only in the assembly.** Adapter, service and clients are plain classes. The assembly builds every bean and owns the listener's lifecycle. 3 new ArchUnit rules (8 in all), mutation-checked.
+3. **The two-window milestone, rendered** (Phase 5 above; Phase 6 exit revised by user decision).
+4. Stale lines in this plan and in STATUS.md corrected.
+
+**Known, deliberate differences from the whitepaper:**
+- The public facade is transport-shaped (`forward(FacadeRequest)`), not a typed business facade. Vert.x is a relay and NARU makes every application decision (contract), so the typed, agent-discoverable facade belongs to NARU.
+- Narrower resilience than the assignment allows: retry only when no connection could be made; the NARU breaker counts transport failures only; per-route header deadline (user choice).
+- Sub-projects and NARU client ownership: parked in §5.
+

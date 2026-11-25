@@ -58,4 +58,36 @@ class ContractBoundaryTest {
                     .that().resideOutsideOfPackages("org.naruprof.vertx.assembly..", "org.naruprof.vertx.client..")
                     .should().dependOnClassesThat()
                     .resideInAnyPackage("org.naruprof.vertx.client..");
+
+    /** Pyramid: concrete implementations are wired only at the assembly level. */
+    @ArchTest
+    static final ArchRule only_the_assembly_chooses_the_service_implementation =
+            noClasses()
+                    .that().resideOutsideOfPackages("org.naruprof.vertx.assembly..", "org.naruprof.vertx.service..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage("org.naruprof.vertx.service..");
+
+    /** Web adapter, application service, peer clients and contracts are plain classes; Spring lives in the assembly. */
+    @ArchTest
+    static final ArchRule layers_carry_no_container_wiring =
+            noClasses()
+                    .that().resideInAnyPackage(
+                            "org.naruprof.vertx.adapter..",
+                            "org.naruprof.vertx.service..",
+                            "org.naruprof.vertx.client..",
+                            "org.naruprof.vertx.contract..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage("org.springframework..");
+
+    @ArchTest
+    static final ArchRule nothing_reaches_into_the_assembly =
+            noClasses()
+                    .that().resideInAnyPackage(
+                            "org.naruprof.vertx.adapter..",
+                            "org.naruprof.vertx.service..",
+                            "org.naruprof.vertx.client..",
+                            "org.naruprof.vertx.contract..",
+                            "org.naruprof.vertx.config..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage("org.naruprof.vertx.assembly..");
 }
