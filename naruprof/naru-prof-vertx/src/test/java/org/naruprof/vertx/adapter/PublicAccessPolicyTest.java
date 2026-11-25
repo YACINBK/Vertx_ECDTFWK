@@ -136,15 +136,28 @@ class PublicAccessPolicyTest {
     }
 
     @Test
-    void forwardedSchemeIsTrustedOnlyFromTheGateway() {
+    void browserContextIsReconstructedOnlyForTheGateway() {
         start(TestProperties.browserSecurity(List.of()));
+        String[] context = {"X-Forwarded-Proto", "https", "Origin", "http://localhost", "Sec-Fetch-Site", "same-origin",
+                "Sec-Fetch-Mode", "cors", "x-learnharness-client", "renderer"};
 
-        send(gateway(HttpMethod.GET, "/api/settings").putHeader("X-Forwarded-Proto", "https"));
-        send(renderer(HttpMethod.GET, "/api/settings").putHeader("X-Forwarded-Proto", "https"));
+        send(withHeaders(gateway(HttpMethod.GET, "/api/settings"), context));
+        send(withHeaders(renderer(HttpMethod.GET, "/api/settings"), context).putHeader("Accept", "application/json"));
 
         assertThat(forwarded).hasSize(2);
-        assertThat(header(forwarded.get(0), "x-forwarded-proto")).isEqualTo("https");
-        assertThat(header(forwarded.get(1), "x-forwarded-proto")).isNull();
+        for (int index = 0; index < context.length; index += 2) {
+            assertThat(header(forwarded.get(0), context[index])).as("gateway keeps %s", context[index])
+                    .isEqualTo(context[index + 1]);
+            assertThat(header(forwarded.get(1), context[index])).as("renderer drops %s", context[index]).isNull();
+        }
+        assertThat(header(forwarded.get(1), "accept")).as("ordinary headers still pass").isNotNull();
+    }
+
+    private static RequestOptions withHeaders(RequestOptions options, String... pairs) {
+        for (int index = 0; index + 1 < pairs.length; index += 2) {
+            options.putHeader(pairs[index], pairs[index + 1]);
+        }
+        return options;
     }
 
     private static String header(FacadeRequest request, String name) {

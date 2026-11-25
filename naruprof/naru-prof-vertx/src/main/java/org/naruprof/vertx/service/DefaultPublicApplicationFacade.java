@@ -8,9 +8,7 @@ import org.naruprof.vertx.contract.facade.PublicApplicationFacade;
 import org.naruprof.vertx.contract.facade.TwinSummaryFacade;
 import org.naruprof.vertx.contract.transport.FacadeRequest;
 import org.naruprof.vertx.contract.transport.FacadeResponse;
-import org.springframework.stereotype.Service;
 
-@Service
 public final class DefaultPublicApplicationFacade implements PublicApplicationFacade {
     private final NaruFacade naru;
     private final TwinSummaryFacade twin;

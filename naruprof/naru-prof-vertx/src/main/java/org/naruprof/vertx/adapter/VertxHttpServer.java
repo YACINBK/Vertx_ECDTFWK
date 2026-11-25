@@ -1,5 +1,6 @@
 package org.naruprof.vertx.adapter;
 
+import io.vertx.core.MultiMap;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerOptions;
@@ -26,8 +27,6 @@ import org.naruprof.vertx.contract.facade.PublicApplicationFacade;
 import org.naruprof.vertx.contract.transport.FacadeResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.SmartLifecycle;
-import org.springframework.stereotype.Component;
 
 /**
  * Public Vert.x Web adapter. It authenticates the hop and enforces the original public-boundary
@@ -35,8 +34,7 @@ import org.springframework.stereotype.Component;
  * decision: admission, validation, method refusal and canonical outcomes belong to NARU. The one
  * Vert.x-owned route is the additional read-only twin summary.
  */
-@Component
-public final class VertxHttpServer implements SmartLifecycle {
+public final class VertxHttpServer {
     private static final Logger ACCESS = LoggerFactory.getLogger("naruprof.vertx.access");
     private static final Logger LOG = LoggerFactory.getLogger(VertxHttpServer.class);
     private static final Pattern CORRELATION = Pattern.compile("[A-Za-z0-9._-]{1,64}");
@@ -88,7 +86,6 @@ public final class VertxHttpServer implements SmartLifecycle {
         this.shutdownGraceMillis = properties.peers().shutdownGrace().toMillis();
     }
 
-    @Override
     public void start() {
         if (running) {
             return;
@@ -206,8 +203,18 @@ public final class VertxHttpServer implements SmartLifecycle {
             return;
         }
         if (!accessPolicy.gatewayCaller(context.request())) {
-            // Only Kong's generated scheme is trusted; never pass a renderer-supplied one on.
-            context.request().headers().remove("x-forwarded-proto");
+            // Contract: "Vert.x reconstructs the public browser context only for the trusted Kong
+            // caller." A server-rendered read carries no browser context, so none of it is passed on:
+            // not Kong's scheme, not Origin / Sec-Fetch-*, not the x-learnharness-* markers.
+            MultiMap headers = context.request().headers();
+            headers.names().stream()
+                    .filter(name -> {
+                        String lower = name.toLowerCase(java.util.Locale.ROOT);
+                        return lower.equals("x-forwarded-proto") || lower.equals("origin")
+                                || lower.startsWith("sec-fetch-") || lower.startsWith("x-learnharness-");
+                    })
+                    .toList()
+                    .forEach(headers::remove);
         }
         context.next();
     }
@@ -378,7 +385,6 @@ public final class VertxHttpServer implements SmartLifecycle {
         return current == null ? -1 : current.actualPort();
     }
 
-    @Override
     /**
      * Graceful shutdown (approved 2026-11-25): readiness turns 503 at once, new /api requests get
      * 503 with Connection: close, finite requests in progress may finish within shutdown-grace,
@@ -409,13 +415,7 @@ public final class VertxHttpServer implements SmartLifecycle {
         }
     }
 
-    @Override
     public boolean isRunning() {
         return running;
-    }
-
-    @Override
-    public int getPhase() {
-        return Integer.MAX_VALUE;
     }
 }

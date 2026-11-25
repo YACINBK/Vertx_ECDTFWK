@@ -1,5 +1,5 @@
 {
-	"startedAt": "2026-11-25T07:40:03.221Z",
+	"startedAt": "2026-11-25T08:29:26.933Z",
 	"checks": [
 		{
 			"name": "model configured through the single origin",
@@ -122,6 +122,54 @@
 			"rawMathVisible": false
 		},
 		{
+			"name": "two windows: the lesson turn is admitted",
+			"ok": true,
+			"status": 200
+		},
+		{
+			"name": "two windows: both show the first streamed part mid-lesson",
+			"ok": true
+		},
+		{
+			"name": "two windows: while A is disconnected, B keeps receiving the lesson",
+			"ok": true
+		},
+		{
+			"name": "two windows: the reconnected window catches up on the part it missed",
+			"ok": true,
+			"firstCopiesInA": 1
+		},
+		{
+			"name": "two windows: both show the settled answer",
+			"ok": true
+		},
+		{
+			"name": "two windows: each window shows exactly one copy of every part of the settled answer",
+			"ok": true,
+			"A": {
+				"first": 1,
+				"middle": 1,
+				"last": 1
+			},
+			"B": {
+				"first": 1,
+				"middle": 1,
+				"last": 1
+			}
+		},
+		{
+			"name": "two windows: after reload both still show exactly one copy",
+			"ok": true,
+			"A": {
+				"first": 1,
+				"last": 1
+			},
+			"B": {
+				"first": 1,
+				"last": 1
+			}
+		},
+		{
 			"name": "the renderer never wrote to its legacy data directory",
 			"ok": true,
 			"entries": []
@@ -131,35 +179,35 @@
 		"mode": "000"
 	},
 	"ports": {
-		"naru": 36681,
-		"vertx": 45205,
-		"renderer": 46085,
-		"origin": "http://127.0.0.1:42059"
+		"naru": 38195,
+		"vertx": 36291,
+		"renderer": 40681,
+		"origin": "http://127.0.0.1:36267"
 	},
 	"renderTimings": {
 		"note": "before = original monolith (reads its own store); after = NaruProf renderer via the Vert.x facade through the single origin; same machine, same data",
 		"home": {
 			"before": {
-				"medianMs": 6.7,
-				"p95Ms": 10.6
+				"medianMs": 9.8,
+				"p95Ms": 16.5
 			},
 			"after": {
-				"medianMs": 14.2,
-				"p95Ms": 19.2
+				"medianMs": 20.5,
+				"p95Ms": 34
 			}
 		},
 		"chatDirectNavigation": {
 			"before": {
-				"medianMs": 5.5,
-				"p95Ms": 7.6
+				"medianMs": 12.5,
+				"p95Ms": 17.4
 			},
 			"after": {
-				"medianMs": 13.1,
-				"p95Ms": 17.9
+				"medianMs": 20.5,
+				"p95Ms": 30.2
 			}
 		}
 	},
 	"subscribedBeforeAdmission": true,
-	"finishedAt": "2026-11-25T07:40:13.554Z",
+	"finishedAt": "2026-11-25T08:29:40.914Z",
 	"passed": true
 }

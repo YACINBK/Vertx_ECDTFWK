@@ -229,7 +229,13 @@ NARU breaker and safe-read retry, per-route header deadline, graceful shutdown, 
 
 ## 5b. Renderer (Phase 5)
 
-The renderer (`learnharness/`) reads only through the Vert.x facade; see PLAN.md Phase 5. End-to-end evidence:
+The renderer (`learnharness/`) reads only through the Vert.x facade; see PLAN.md Phase 5. End-to-end evidence (32 checks, screenshots 1–13):
+- first paint, the first frame before completion, settle, reload;
+- the plugin question: pending → reload → submit in its editor → tests pass → reload;
+- code block and KaTeX rendering;
+- **the assignment's milestone in two rendered windows:** both see the lesson mid-stream, A disconnects, B keeps receiving, A reconnects and catches up, both settle with exactly one copy of every part (also after reload).
+
+The desktop app is single-window by design (as in the original), so the two-window lesson runs in two browser windows (user decision, 2026-11-25).
 
 ```bash
 cd learnharness && npm run build    # once (plugins:setup first on a fresh checkout)
@@ -410,17 +416,15 @@ Use this section when asked to explain a part of the implementation. Start with 
 
 ### Spring startup
 
-`VertxFacadeApplication` is the composition root:
+`assembly/VertxRuntimeConfiguration` is the composition root (the Pyramid assembly layer). Since the pre-integration audit (2026-11-25) it is the **only** place where concrete classes are chosen and wired; the web adapter, the application service and the peer clients are plain classes with no Spring types:
 
-1. Spring creates all `@Component` and `@Service` beans.
-2. `@EnableConfigurationProperties(VertxProperties.class)` binds environment variables and `application.yml` values into a typed configuration record.
-3. `VertxRuntimeConfiguration` creates the Vert.x instance and raw HTTP client beans.
-4. `VertxHttpServer` implements `SmartLifecycle`.
-5. Spring calls `start()` after beans are created.
-6. `VertxHttpServer` creates a Vert.x `Router`, installs routes, listens on the configured host and port, and sets `running` only after the bind succeeds.
-7. Spring calls `stop()` during shutdown, closing the public listener.
+1. `@EnableConfigurationProperties(VertxProperties.class)` binds environment variables and `application.yml` values into a typed configuration record.
+2. `VertxRuntimeConfiguration` creates the Vert.x instance, the NARU and twin clients (each with its own pool), `DefaultPublicApplicationFacade`, and `VertxHttpServer` (with its request translator and response writer).
+3. It also registers a `SmartLifecycle` bean that calls `VertxHttpServer.start()` once the context is ready and `stop()` on shutdown.
+4. `start()` creates a Vert.x `Router`, installs routes, listens on the configured host and port, and sets `running` only after the bind succeeds.
+5. `stop()` runs the graceful drain (Phase 4), then closes the public listener.
 
-Important: `SmartLifecycle.getPhase()` returns `Integer.MAX_VALUE`, so the HTTP server starts late and stops early. This is used to keep route installation after other Spring wiring.
+Important: the lifecycle bean's phase is `Integer.MAX_VALUE`, so the listener starts last and stops first, before the Vert.x instance is closed.
 
 ### Configuration
 
@@ -657,13 +661,17 @@ Use this map when asked what a test proves.
 
 ### Contract boundary test
 
-`ContractBoundaryTest` uses ArchUnit to ensure contract packages do not depend on:
+`ContractBoundaryTest` uses ArchUnit (8 rules) to enforce the Pyramid layering:
 
-- Vert.x types.
-- Spring types.
-- Concrete adapter classes.
+- contracts depend on no Vert.x, Spring or implementation package;
+- the web adapter reaches peers only through the published facade (never the service implementation or the clients);
+- the application service is free of Vert.x and of the adapter and clients;
+- the private clients never reach up into the web adapter or the service;
+- only the assembly references the concrete clients and the service implementation;
+- adapter, service, clients and contracts carry no Spring types (wiring lives in the assembly);
+- nothing outside the assembly depends on it.
 
-This is why framework-independent contracts are safe shared-module dependencies.
+Each new rule was mutation-checked (re-adding a Spring stereotype to the service fails the build).
 
 ### Public request translator test
 

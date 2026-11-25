@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.concurrent.Flow;
 import org.naruprof.vertx.contract.transport.FacadeResponse;
 import org.naruprof.vertx.contract.transport.ResponseBody;
-import org.springframework.stereotype.Component;
 
 /**
  * Writes a facade response to the public connection as a transparent, flow-controlled relay.
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Component;
  *       than mistaking a truncated stream for a complete one.</li>
  * </ul>
  */
-@Component
 public final class PublicResponseWriter {
     public void write(HttpServerResponse response, FacadeResponse facadeResponse) {
         write(response, facadeResponse, null);
