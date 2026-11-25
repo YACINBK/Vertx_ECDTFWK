@@ -105,7 +105,9 @@ export function MinimalHome({
 			.then(setSnapshot)
 			.catch(() => {});
 		fetch("/api/graph/costs")
-			.then((res) => res.json() as Promise<GraphCostSummary>)
+			// NaruProf: only a successful answer is a cost summary. NARU may refuse this route
+			// (INTEGRATION-VERTX.md Appendix B, not implemented yet); the pill then stays hidden.
+			.then((res) => (res.ok ? (res.json() as Promise<GraphCostSummary>) : Promise.reject(new Error(`graph costs ${res.status}`))))
 			.then(setCosts)
 			.catch(() => {});
 		fetch("/api/chats")

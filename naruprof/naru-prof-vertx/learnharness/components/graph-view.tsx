@@ -1161,7 +1161,9 @@ export function GraphView({
 	const [costs, setCosts] = useState<GraphCostSummary | null>(null);
 	const refreshCosts = useCallback(() => {
 		fetch("/api/graph/costs")
-			.then((res) => res.json() as Promise<GraphCostSummary>)
+			// NaruProf: only a successful answer is a cost summary. NARU may refuse this route
+			// (INTEGRATION-VERTX.md Appendix B, not implemented yet); the pill then keeps its last numbers.
+			.then((res) => (res.ok ? (res.json() as Promise<GraphCostSummary>) : Promise.reject(new Error(`graph costs ${res.status}`))))
 			.then(setCosts)
 			.catch(() => {});
 	}, []);
