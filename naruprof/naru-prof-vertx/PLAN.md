@@ -307,7 +307,7 @@ Critical path: **1 → 5 → 6 → 7**. The renderer and Electron work is the lo
 
 | Topic | Current behaviour (as contract-silent default) |
 |---|---|
-| Should NARU re-run the browser/desktop checks, or trust the Vert.x bearer? | Vert.x enforces the global policy and **carries the original public context** (Host, Origin, Sec-Fetch-Site, `x-learnharness-*`, trusted `X-Forwarded-Proto`), so NARU's faithfully ported handler checks work either way. |
+| ~~Should NARU re-run the browser/desktop checks, or trust the Vert.x bearer?~~ **Settled (INTEGRATION-VERTX.md, 2026-11-25):** NARU authenticates Vert.x and does **not** repeat the browser checks; Vert.x is the only enforcement point. | Vert.x enforces the global policy and still carries the original public context (Host, Origin, Sec-Fetch-Site, `x-learnharness-*`, trusted `X-Forwarded-Proto`). |
 | Desktop launcher interface | Electron spawns Kong's launcher as a drop-in for the old server child (same env names + Node IPC), readiness by polling the origin; adds `NARUPROF_DESKTOP_BINARY`; packaged path `Resources/naruprof/launcher`. Kong to confirm or adjust. |
 | macOS renderer title guard | When the launcher runs the renderer on Electron's Node (macOS), it must preload `server-title-guard.cjs` (shipped in Resources), as Electron did for the old server child. |
 | Launcher payload staging | Kong's assembly fills `learnharness/naruprof-launcher/` before `electron-builder`. |
@@ -319,12 +319,14 @@ Critical path: **1 → 5 → 6 → 7**. The renderer and Electron work is the lo
 | Correlation header | `X-Request-Id`: validated or generated, forwarded to NARU and echoed. |
 | Who owns the Java client for NARU? | In the Pyramid, a module publishes its own remote client (`service-rest-cli`). The contract publishes NARU only as an HTTP route inventory, so Vert.x carries its own `NaruHttpClient`. NARU could publish it at integration. |
 | Split this module into Maven sub-projects? | Layering is enforced by 8 ArchUnit rules at test time; the whitepaper prefers compile-time isolation through sub-projects (`contract`, `service`, `adapter`, `client`, `assembly`). Changes the build layout other teams see, so it is a team decision. |
-| Tailscale: machine names, tailnet, ACL owner | Placeholders `kong-box`, `vertx-box`, `naru-box`, `ditto-box`; tags `tag:naruprof-<role>`; example policy in `docs/tailscale-integration.md` §4. |
-| Tailscale: who may browse, and from where | `group:naruprof-testers` reaches only Kong `:8080`. Vert.x needs every name testers type in `LH_ALLOWED_HOSTS` (IP literals already pass). |
-| Public origin over the tailnet: HTTP or Kong-terminated HTTPS | Plain HTTP through Kong. Not Tailscale Serve (breaks the cross-site check on writes); never Funnel. HTTPS, if a flow needs a secure context, is Kong's (via `tailscale cert`). |
-| Separate management port for NARU / twin health | Health shares the application port, so the ACL lets Kong reach those ports; bearer tokens still block application use. A management port would allow probe-only access. |
+| NARU feature blockers (handoff Appendix B) | NARU implements 45 of 69 method/path pairs. Vert.x relays the missing 24 and preserves NARU's refusal (`BlockedNaruRoutesTest`); the features are NARU's to build, never synthesized in Vert.x. |
+| Renderer tolerance of NARU's missing routes (user decision, 2026-11-25) | During the team run, `GET /api/graph/costs` answered 404 and the home page crashed ("This page couldn't load"): the original readers stored any JSON as data. Three readers now accept only a successful answer and otherwise keep their original fallback (cost pill hidden or kept, search unavailable): `minimal-home.tsx`, `graph-view.tsx`, `settings/agent-section.tsx`. No answer is synthesized anywhere; Vert.x still relays NARU's refusal unchanged, and the features return as soon as NARU implements the routes. |
+| ~~Tailscale: machine names, tailnet, policy owner~~ **Settled (handoff):** NARU on Linux (also the test runner), Vert.x+renderer on Ubuntu 24.04 (`vertx-box`), Kong on Windows, twin/Ditto on a second Windows computer; tags `tag:naruprof-{naru,vertx,kong,ditto,test-runner}`; `grants` policy in handoff Appendix C, applied once by one administrator. | Real identities, IPs, profile UUID and tokens come on the day of the run. |
+| ~~Tailscale: who may browse~~ **Settled (handoff):** testers reach only Kong `:8080`; the NARU test runner temporarily reaches every boundary. | `LH_ALLOWED_HOSTS` = the Kong names testers use; IP literals pass. |
+| ~~Public origin over the tailnet~~ **Settled (handoff):** plain `http://<KONG_TS_IP>:8080`; no Funnel, Serve, exit node or subnet routing. | |
+| ~~Separate management port for NARU / twin health~~ **Settled (handoff):** health stays on the service ports (8082, 8083) for Kong's probes; the renderer is probed at `/`. | Bearer tokens still block application use from Kong's computer. |
 | Fixture token sharing across machines | One set per session (`openssl rand -hex 32`), shared through an end-to-end encrypted channel, each machine gets only its own, rotated after each session. |
-| Kong launcher "remote peers" mode | Cross-machine runs: each team starts its own service by hand, or the launcher accepts supplied addresses instead of starting peers. Kong to decide. |
+| ~~Kong launcher "remote peers" mode~~ **Settled (handoff):** in the team run each owner starts their own service; ours via `scripts/naruprof-team-run.sh start`. | |
 
 ## 6. Working agreement
 - Small commits per phase step, with tests in the same commit as the behaviour.
@@ -347,12 +349,30 @@ The finished work was checked against the Pyramid whitepaper, the PetStore examp
 - Narrower resilience than the assignment allows: retry only when no connection could be made; the NARU breaker counts transport failures only; per-route header deadline (user choice).
 - Sub-projects and NARU client ownership: parked in §5.
 
-## 8. Integration network: Tailscale (team decision, 2026-11-25)
+## 8. Integration network: Tailscale (confirmed handoff, 2026-11-25)
 
-The team confirmed that cross-machine integration runs over a Tailscale tailnet. Full guide: `docs/tailscale-integration.md`.
+**Authority: `docs/INTEGRATION-VERTX.md`**, the final handoff confirmed with the team. Where it differs from earlier plan text, it wins. Explanatory guide: `docs/tailscale-integration.md`.
 
-- **Role:** private, encrypted reachability between the four team machines, stable names (MagicDNS), and network-level least privilege (ACL matching the contract's call graph). It replaces the contract's `127.0.0.1` addresses with tailnet addresses, which the contract already makes configurable.
-- **Not its role:** service authentication (per-role bearer tokens stay on every hop), the public origin (still Kong), or anything in the shipped product (desktop stays single-machine on loopback).
-- **Vert.x changes:** environment only: `VERTX_HOST=$(tailscale ip -4)` (never `0.0.0.0`), `NARU_HTTP_URL` / `TWIN_URL` to peer names, `LH_ALLOWED_HOSTS` with Kong's names, renderer `VERTX_URL` to the tailnet address. No code or contract change.
-- Open points are rows in §5.
+- **Topology:** NARU (Linux, also the test runner) · Vert.x + renderer (Ubuntu 24.04, ours) · Kong (Windows) · twin/Ditto (Windows), one tailnet, addressed by Tailscale IPv4.
+- **Role of Tailscale:** private, encrypted reachability and network least privilege (`grants` matching the call graph). Not service authentication (role bearer tokens stay on every hop), not the public origin (Kong), not part of the product.
+- **Vert.x settings:** `VERTX_HOST=$(tailscale ip -4)`, port 8081; `NARU_HTTP_URL=http://<NARU_TS_IP>:8082`; `TWIN_URL=http://<DITTO_TS_IP>:8083`; renderer on `<VERTX_TS_IP>:3000` with `VERTX_URL=http://<VERTX_TS_IP>:8081`; `LH_DESKTOP_SERVER=false`; `LH_ALLOWED_HOSTS` = Kong names. `scripts/naruprof-team-run.sh start|check` applies and probes them.
+- **Code changes the handoff required (2026-11-25):**
+  - twin retry only when no connection was made;
+  - twin 200 passed through with its own bytes and content type, after validation;
+  - `BlockedNaruRoutesTest` for the 24 NARU gaps;
+  - `npm run start:integrated` for the renderer's bind address.
 
+  Everything else in the handoff was already implemented and tested (see the PR).
+
+**First team run (2026-11-25).** `scripts/naruprof-team-run.sh check` passed 16/16 with the real
+NARU, twin and Kong. Learning works end to end through Kong (`POST /api/chat` → `{"ok":true}`,
+stream attached, twin read through Kong). Findings:
+
+| Finding | Owner | Status |
+|---|---|---|
+| Home page crashed on NARU's 404 for `GET /api/graph/costs` | Vert.x team (renderer) | Fixed: the readers tolerate refused routes (§5). |
+| Sending stuck on "Thinking…" (`crypto.randomUUID` unavailable on plain-HTTP origin) | Kong + team | Workaround: browser secure-origin setting (tailscale-integration.md §6.4). Lasting fix: Kong HTTPS, a team decision. |
+| Empty answers and quiz options shown as "Option A/B/C/D" (model swaps `label`/`value`) | NARU | Context window of 4096 tokens is too small for the teaching prompt; raise `num_ctx` or use a stronger model. Renderer correctly shows `label`. |
+| Intermittent 503 / React #441 while NARU restarts | NARU | Keep NARU running during tests. |
+| Slow loads (all paths relayed through DERP) | all owners | Allow direct Tailscale UDP (Windows Firewall) or share a network. |
+| 24 NARU method/path pairs still missing | NARU | Tracked in §5. |

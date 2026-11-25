@@ -17,8 +17,9 @@ are listed in `PLAN.md` §5 and will be settled at integration. Measurements com
 
 `/internal/**` is a private management surface. Do not route it from the public listener.
 
-For cross-machine integration over the team tailnet (addresses, ACL, `LH_ALLOWED_HOSTS`, HTTPS caveats), see
-`docs/tailscale-integration.md`.
+**Team run:** the confirmed configuration is `docs/INTEGRATION-VERTX.md` (Vert.x and renderer on
+`<VERTX_TS_IP>:8081` and `:3000`; Kong probes the renderer at `/`). The explanatory guide is
+`docs/tailscale-integration.md`. Where this document and the handoff differ, the handoff wins.
 
 Environment (contract names): `NARU_HTTP_URL`, `TWIN_URL`, `NARUPROF_PROFILE_ID`,
 `GATEWAY_TO_VERTX_TOKEN`, `RENDERER_TO_VERTX_TOKEN`, `VERTX_TO_NARU_TOKEN`, `VERTX_TO_TWIN_TOKEN`,

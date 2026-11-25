@@ -26,3 +26,5 @@ evidence/**/*.log
 
 # Phase 6: launcher payload staged by Kong's assembly before packaging
 learnharness/naruprof-launcher/
+.live/
+.team-run/

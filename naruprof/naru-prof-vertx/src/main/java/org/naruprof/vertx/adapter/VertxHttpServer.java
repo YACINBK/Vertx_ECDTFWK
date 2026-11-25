@@ -22,7 +22,6 @@ import org.naruprof.vertx.contract.transport.FacadeRequest;
 import java.util.regex.Pattern;
 import org.naruprof.vertx.config.VertxProperties;
 import org.naruprof.vertx.contract.error.PeerFailure;
-import org.naruprof.vertx.contract.facade.ProfileSummary;
 import org.naruprof.vertx.contract.facade.PublicApplicationFacade;
 import org.naruprof.vertx.contract.transport.FacadeResponse;
 import org.slf4j.Logger;
@@ -240,7 +239,8 @@ public final class VertxHttpServer {
                 return;
             }
             if (error == null) {
-                json(response, 200, toJson(summary));
+                // Pass-through of the validated twin answer: its own bytes and content type.
+                response.setStatusCode(200).putHeader("content-type", summary.contentType()).end(summary.body());
                 return;
             }
             Throwable cause = unwrap(error);
@@ -366,17 +366,6 @@ public final class VertxHttpServer {
             current = current.getCause();
         }
         return current;
-    }
-
-    private static String toJson(ProfileSummary summary) {
-        return new JsonObject()
-                .put("profileId", summary.profileId())
-                .put("sequence", summary.sequence())
-                .put("teachingSessions", summary.teachingSessions())
-                .put("practiceSessions", summary.practiceSessions())
-                .put("propositions", summary.propositions())
-                .put("reasoningChains", summary.reasoningChains())
-                .encode();
     }
 
     /** Actual bound port (useful when configured with an ephemeral port in tests/launchers). */

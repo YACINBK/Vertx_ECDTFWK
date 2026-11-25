@@ -392,7 +392,8 @@ export function AgentSection({
 
 	const refreshSearch = () =>
 		fetch("/api/search")
-			.then((r) => r.json())
+			// NaruProf: a refused route (NARU, Appendix B) means "no search", as a failed fetch does.
+			.then((r) => (r.ok ? r.json() : Promise.reject(new Error(`search ${r.status}`))))
 			.then((body: { available: boolean; engine: string | null; reason: string }) => setSearch(body))
 			.catch(() => setSearch(null));
 
