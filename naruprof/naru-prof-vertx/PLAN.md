@@ -155,7 +155,21 @@ Original Phase 3 scope:
 - Fixture timings and launcher arguments for Kong (`docs/kong-handoff.md`).
 - **Exit:** bounded heap under a large slow-consumer stream; isolation p95 recorded.
 
-### Phase 4: Resilience and operations (S–M)
+### Phase 4: Resilience and operations (S–M): **DONE 2026-11-25** (approved plan; per-route deadline chosen)
+
+- **NARU breaker** (`NaruHttpClient` + `PeerCircuitBreaker`): it counts only transport failures with no response (connect refused or timeout, reset before headers). Threshold 5, then open 5 s, then one half-open probe. An abandoned probe frees its slot (`onAbandoned`). HTTP answers and mid-stream failures never count.
+- **Retry:** once, GET/HEAD only, and only when no connection could be made (no byte sent).
+- **Per-route header deadline** (`VertxHttpServer.LONG_ROUTES`): 30 s on quick routes; none on streams and long routes.
+- **Graceful shutdown:** readiness 503 at once; new `/api` requests get `503 facade_shutting_down` with `Connection: close`; finite requests in progress may finish within `shutdown-grace` (10 s); then the listener closes and resets streams.
+- **`logback-spring.xml`:** access log at INFO; Netty and Vert.x at WARN; no bodies.
+- **Defect found by the redaction test and fixed:** a stream reset after headers was never access-logged (a reset fires no end/close handler). The access-log hook is now called explicitly on every reset.
+- Tests:
+  - `ResilienceTest` (8): retry, mutation not retried, breaker open → fail fast → probe → recover, answers and mid-stream failures never trip it, quick-route deadline vs long route, twin outage never slows learning routes (p95 < 200 ms), NARU down and both down keep the documented codes, graceful shutdown.
+  - `LogRedactionTest` runs the shipped Logback config: 12 secrets, paths and tokens never appear, and every exchange is logged exactly once.
+  - Mutation-checked: disabling the retry, the breaker, the deadline or the drain wait, or logging the concrete URI, each fails its test.
+- Suites: 76 default (5 consecutive green), 14 reference green.
+
+Original Phase 4 scope:
 - NARU deadlines and breaker for finite routes only (never mid-stream). Retry safe reads only before the first byte.
 - Twin contract tests against a scripted twin fixture (200 / 404 / 503 / slow / wrong profile).
 - `logback-spring.xml`; redaction tests (no bodies, learner paths, keys or query values in logs).

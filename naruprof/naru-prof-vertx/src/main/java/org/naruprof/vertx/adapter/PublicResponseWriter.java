@@ -64,6 +64,11 @@ public final class PublicResponseWriter {
                     if (!response.ended() && !response.closed()) {
                         response.reset();
                     }
+                    // A reset fires neither the end nor the close handler: report the exchange here
+                    // (the access-log hook is idempotent).
+                    if (alsoOnClose != null) {
+                        alsoOnClose.run();
+                    }
                 });
     }
 

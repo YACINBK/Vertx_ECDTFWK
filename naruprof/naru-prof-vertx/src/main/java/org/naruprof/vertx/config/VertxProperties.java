@@ -87,7 +87,14 @@ public record VertxProperties(
             @DefaultValue("3") int twinBreakerFailureThreshold,
             @DefaultValue("10s") Duration twinBreakerOpenDuration,
             /** After an upload crosses its source limit, how long NARU gets to give its own refusal. */
-            @DefaultValue("2s") Duration uploadRefusalGrace
+            @DefaultValue("2s") Duration uploadRefusalGrace,
+            /** NARU breaker: consecutive transport failures (no response at all) that open it. */
+            @DefaultValue("5") int naruBreakerFailureThreshold,
+            @DefaultValue("5s") Duration naruBreakerOpenDuration,
+            /** How long quick (non-streaming, non-long) routes wait for NARU's response headers. */
+            @DefaultValue("30s") Duration naruHeaderDeadline,
+            /** Graceful shutdown: how long in-flight finite requests may still finish. */
+            @DefaultValue("10s") Duration shutdownGrace
     ) {
         public Peers {
             requirePositive(naruConnectTimeout, "naru-connect-timeout");
@@ -95,6 +102,12 @@ public record VertxProperties(
             requirePositive(naruKeepAliveTimeout, "naru-keep-alive-timeout");
             requirePositive(twinBreakerOpenDuration, "twin-breaker-open-duration");
             requirePositive(uploadRefusalGrace, "upload-refusal-grace");
+            requirePositive(naruBreakerOpenDuration, "naru-breaker-open-duration");
+            requirePositive(naruHeaderDeadline, "naru-header-deadline");
+            requirePositive(shutdownGrace, "shutdown-grace");
+            if (naruBreakerFailureThreshold < 1) {
+                throw new IllegalArgumentException("naruprof.vertx.peers.naru-breaker-failure-threshold must be positive");
+            }
             if (naruMaxConnections < 1 || twinMaxConnections < 1 || twinBreakerFailureThreshold < 1) {
                 throw new IllegalArgumentException("peer pool sizes and breaker threshold must be positive");
             }
@@ -103,7 +116,7 @@ public record VertxProperties(
         public static Peers defaults() {
             return new Peers(Duration.ofSeconds(2), 256, Duration.ofSeconds(4), Duration.ofSeconds(2), 8, 3,
                     Duration.ofSeconds(10),
-                    Duration.ofSeconds(2));
+                    Duration.ofSeconds(2), 5, Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(10));
         }
 
         private static void requirePositive(Duration value, String name) {

@@ -39,6 +39,7 @@ public final class NaruHttpClient implements NaruFacade {
     private final int port;
     private final String basePath;
     private final String bearer;
+    private final PeerCircuitBreaker breaker;
 
     public NaruHttpClient(HttpClient client, VertxProperties properties) {
         this.client = Objects.requireNonNull(client, "client");
@@ -51,21 +52,63 @@ public final class NaruHttpClient implements NaruFacade {
         String path = base.getRawPath() == null ? "" : base.getRawPath();
         this.basePath = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
         this.bearer = "Bearer " + properties.security().naruToken();
+        VertxProperties.Peers peers = properties.peers();
+        this.breaker = new PeerCircuitBreaker(
+                peers.naruBreakerFailureThreshold(), peers.naruBreakerOpenDuration(), System::nanoTime);
     }
+
+    /** Transport failures (no response at all) are the only thing the breaker counts. */
+    private static final String CONNECTION_FAILED = "NARU connection failed";
+    private static final String RESPONSE_FAILED = "NARU response failed";
+    private static final String REQUEST_FAILED = "NARU request failed";
 
     @Override
     public CompletionStage<FacadeResponse> exchange(FacadeRequest request) {
         Objects.requireNonNull(request, "request");
         CompletableFuture<FacadeResponse> result = new CompletableFuture<>();
+        // Phase 4 breaker: open after consecutive transport failures; HTTP answers (any status) and
+        // anything after response headers (mid-stream) never count.
+        if (!breaker.tryAcquire()) {
+            result.completeExceptionally(new PeerFailure(PeerFailure.Kind.UNAVAILABLE, "NARU circuit open"));
+            return result;
+        }
+        result.whenComplete((ignored, error) -> {
+            if (error == null) {
+                breaker.onSuccess();
+            } else if (error instanceof PeerFailure failure && isTransportFailure(failure)) {
+                breaker.onFailure();
+            } else {
+                breaker.onAbandoned(); // cancelled by the caller, or the public body failed
+            }
+        });
         RequestOptions options = new RequestOptions()
                 .setMethod(HttpMethod.valueOf(request.method().name()))
                 .setHost(host)
                 .setPort(port)
                 .setURI(basePath + request.path() + queryString(request));
+        // Retry once, only for safe reads, and only when no connection could be made (no byte sent).
+        boolean safeRead = request.method() == org.naruprof.vertx.contract.transport.HttpMethod.GET
+                || request.method() == org.naruprof.vertx.contract.transport.HttpMethod.HEAD;
+        connect(options, request, result, safeRead ? 2 : 1);
+        return result;
+    }
+
+    private void connect(RequestOptions options, FacadeRequest request, CompletableFuture<FacadeResponse> result,
+                         int attemptsLeft) {
         client.request(options)
                 .onSuccess(httpRequest -> send(httpRequest, request, result))
-                .onFailure(error -> result.completeExceptionally(unavailable("NARU connection failed", error)));
-        return result;
+                .onFailure(error -> {
+                    if (attemptsLeft > 1 && !result.isDone()) {
+                        connect(options, request, result, attemptsLeft - 1);
+                    } else {
+                        result.completeExceptionally(unavailable(CONNECTION_FAILED, error));
+                    }
+                });
+    }
+
+    private static boolean isTransportFailure(PeerFailure failure) {
+        String message = failure.getMessage();
+        return CONNECTION_FAILED.equals(message) || RESPONSE_FAILED.equals(message) || REQUEST_FAILED.equals(message);
     }
 
     private void send(
@@ -86,7 +129,7 @@ public final class NaruHttpClient implements NaruFacade {
         httpRequest.putHeader("Authorization", bearer);
         httpRequest.response(response -> {
             if (response.failed()) {
-                result.completeExceptionally(unavailable("NARU response failed", response.cause()));
+                result.completeExceptionally(unavailable(RESPONSE_FAILED, response.cause()));
                 return;
             }
             HttpClientResponse value = response.result();
@@ -96,7 +139,7 @@ public final class NaruHttpClient implements NaruFacade {
             result.complete(new FacadeResponse(value.statusCode(), headers, new HttpResponseBody(value)));
         });
         httpRequest.exceptionHandler(error ->
-                result.completeExceptionally(unavailable("NARU request failed", error)));
+                result.completeExceptionally(unavailable(REQUEST_FAILED, error)));
         if (PeerHeaders.hasBody(request.headers())) {
             // Not send(ReadStream): its pipe ENDS the request when the body fails, so a body cut
             // short (abandoned after an early answer, or a public upload error) would be framed as

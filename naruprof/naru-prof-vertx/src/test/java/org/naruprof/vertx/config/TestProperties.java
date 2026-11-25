@@ -37,6 +37,7 @@ public final class TestProperties {
 
     public static VertxProperties.Peers fastPeers() {
         return new VertxProperties.Peers(Duration.ofMillis(500), 64, Duration.ofSeconds(4), Duration.ofMillis(500), 4, 2,
-                Duration.ofMillis(300), Duration.ofMillis(300));
+                Duration.ofMillis(300), Duration.ofMillis(300), 5, Duration.ofMillis(300), Duration.ofSeconds(5),
+                Duration.ofSeconds(3));
     }
 }

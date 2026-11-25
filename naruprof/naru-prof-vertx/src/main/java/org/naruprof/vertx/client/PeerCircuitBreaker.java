@@ -50,6 +50,12 @@ final class PeerCircuitBreaker {
         }
     }
 
+    /** The call ended without telling us anything about the peer (cancelled by the caller):
+     *  only free a half-open probe slot so the next call can probe again. */
+    synchronized void onAbandoned() {
+        probeInFlight = false;
+    }
+
     synchronized boolean isOpen() {
         return open;
     }

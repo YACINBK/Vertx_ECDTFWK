@@ -31,3 +31,7 @@ naruprof:
       twin-breaker-failure-threshold: 3
       twin-breaker-open-duration: 10s
       upload-refusal-grace: 2s
+      naru-breaker-failure-threshold: 5
+      naru-breaker-open-duration: 5s
+      naru-header-deadline: 30s
+      shutdown-grace: 10s

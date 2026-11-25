@@ -66,6 +66,10 @@ Recommendations for Kong (its decision):
 
   Bodies at exactly the limit pass; the source answers anything larger. Kong's body limits must **admit** 26 MiB plus multipart overhead.
 - **An answer that starts before the request body was fully read** (early refusal or oversize) carries `Connection: close`; Vert.x then drains the rest of the body for up to 5 s and closes.
+- **NARU circuit breaker:** after 5 consecutive *transport* failures (no response at all), Vert.x answers `503 naru_unavailable` immediately for 5 s, then lets one probe through. HTTP answers from NARU (any status) and failures after headers never trip it.
+- **Retry:** only GET/HEAD, only once, and only when no connection to NARU could be made. Kong should not add its own retries on top for mutations or streams.
+- **Header deadline:** quick routes get `503 naru_unavailable` if NARU sends no response headers within **30 s**. Streams and long routes have no deadline: events, chat stream, chat admission, side chats, steer, import, documents, plugin call, custom-provider, coverage extract.
+- **Shutdown:** readiness turns 503 at once. New `/api` requests get `503 {"code":"facade_shutting_down"}` with `Connection: close`. In-flight finite requests may finish for up to 10 s; open streams are then reset (clients reconnect).
 - **Twin summary** `GET /api/naruprof/twin/summary`: 200 with the contract body, `404 {"code":"twin_missing"}`, `503 {"code":"twin_unavailable"}`. A Ditto outage never affects learning routes.
 
 ## 5. Desktop: how Electron starts the launcher

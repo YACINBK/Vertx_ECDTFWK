@@ -42,6 +42,16 @@ public final class VertxHttpServer implements SmartLifecycle {
     private static final Pattern CORRELATION = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     private static final String TWIN_ROUTE = "/api/naruprof/twin/summary";
     private static final String ACCESS_LOG = "naruprof.accessLog";
+    /**
+     * Routes with no response-header deadline (approved 2026-11-25): streams, and finite routes the
+     * source lets run long (PDF/notes import, document conversion, plugin calls, model discovery,
+     * extraction start). Every other /api route waits at most naru-header-deadline for NARU.
+     */
+    static final java.util.Set<String> LONG_ROUTES = java.util.Set.of(
+            "/api/events", "/api/chats/[id]/stream", "/api/chat",
+            "/api/chats/[id]/side-chats", "/api/chats/[id]/side-chats/[threadId]", "/api/chats/[id]/steer",
+            "/api/graph/import", "/api/plugins/[id]/documents/markdown", "/api/plugins/[id]/call",
+            "/api/custom-provider", "/api/graph/coverage/extract");
     /** Bound for draining an unread public body after an early answer (cf. nginx lingering_timeout). */
     private static final long LINGER_MILLIS = 5_000;
 
@@ -52,6 +62,11 @@ public final class VertxHttpServer implements SmartLifecycle {
     private final PublicResponseWriter responseWriter;
     private final PublicAccessPolicy accessPolicy;
     private final long uploadGraceMillis;
+    private final long headerDeadlineMillis;
+    private final long shutdownGraceMillis;
+    /** Finite /api exchanges still in progress (streams stop counting once their headers go out). */
+    private final java.util.concurrent.atomic.AtomicInteger inFlight = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile boolean draining;
     private volatile HttpServer server;
     private volatile boolean running;
     private volatile boolean routesInstalled;
@@ -69,6 +84,8 @@ public final class VertxHttpServer implements SmartLifecycle {
         this.responseWriter = responseWriter;
         this.accessPolicy = new PublicAccessPolicy(properties.security());
         this.uploadGraceMillis = properties.peers().uploadRefusalGrace().toMillis();
+        this.headerDeadlineMillis = properties.peers().naruHeaderDeadline().toMillis();
+        this.shutdownGraceMillis = properties.peers().shutdownGrace().toMillis();
     }
 
     @Override
@@ -132,7 +149,19 @@ public final class VertxHttpServer implements SmartLifecycle {
                         response.ended() ? "complete" : "disconnected");
             }
         };
-        response.endHandler(ignored -> log.run());
+        // Graceful shutdown accounting: one decrement per exchange (end, close, or once it turns out
+        // to be a stream, which is never waited for).
+        AtomicBoolean settled = new AtomicBoolean();
+        Runnable release = () -> {
+            if (settled.compareAndSet(false, true)) {
+                inFlight.decrementAndGet();
+            }
+        };
+        inFlight.incrementAndGet();
+        response.endHandler(ignored -> {
+            release.run();
+            log.run();
+        });
         // The answer went out before a request body was fully relayed (an early refusal, or a
         // bounded upload). Release the private request, then drain and discard the rest of the
         // public body for a bounded time before closing: closing a socket with unread input makes
@@ -144,6 +173,10 @@ public final class VertxHttpServer implements SmartLifecycle {
             if (!context.request().isEnded() && !PublicRequestTranslator.bodyFullyRelayed(context)) {
                 response.putHeader("connection", "close");
             }
+            String type = response.headers().get("content-type");
+            if (type != null && (type.startsWith("text/event-stream") || type.startsWith("application/x-ndjson"))) {
+                release.run(); // long-lived: shutdown does not wait for it
+            }
         });
         response.bodyEndHandler(ignored -> {
             if (!context.request().isEnded() && !PublicRequestTranslator.bodyFullyRelayed(context)) {
@@ -151,8 +184,20 @@ public final class VertxHttpServer implements SmartLifecycle {
                 lingerThenClose(context.request());
             }
         });
-        response.closeHandler(ignored -> log.run());
-        context.put(ACCESS_LOG, log);
+        response.closeHandler(ignored -> {
+            release.run();
+            log.run();
+        });
+        context.put(ACCESS_LOG, (Runnable) () -> {
+            release.run();
+            log.run();
+        });
+
+        if (draining) {
+            response.putHeader("cache-control", "no-store").putHeader("connection", "close");
+            json(response, 503, "{\"error\":\"The application is shutting down.\",\"code\":\"facade_shutting_down\"}");
+            return;
+        }
 
         Optional<PublicAccessPolicy.Refusal> refusal = accessPolicy.check(context.request());
         if (refusal.isPresent()) {
@@ -224,6 +269,15 @@ public final class VertxHttpServer implements SmartLifecycle {
                     : requestTranslator.translate(context);
             CompletableFuture<FacadeResponse> pending = facade.forward(translated).toCompletableFuture();
             exchange.set(pending);
+            if (!LONG_ROUTES.contains(RouteTemplates.templateOf(request.path()))) {
+                long timer = vertx.setTimer(headerDeadlineMillis, ignored -> {
+                    if (pending.cancel(false)) {
+                        writeNaruFailure(response, new PeerFailure(PeerFailure.Kind.DEADLINE_EXCEEDED,
+                                "NARU did not answer within the header deadline"));
+                    }
+                });
+                pending.whenComplete((ignored, error) -> vertx.cancelTimer(timer));
+            }
             // Until peer headers arrive, a departing caller cancels the exchange; afterwards the
             // response writer installs its own close handler that cancels the body.
             response.closeHandler(ignored -> {
@@ -238,6 +292,9 @@ public final class VertxHttpServer implements SmartLifecycle {
                 }
                 if (error != null) {
                     writeNaruFailure(response, unwrap(error));
+                    if (accessLog != null && !response.ended()) {
+                        accessLog.run(); // a reset after headers fires no end/close handler
+                    }
                 } else {
                     responseWriter.write(response, result, accessLog);
                 }
@@ -322,10 +379,30 @@ public final class VertxHttpServer implements SmartLifecycle {
     }
 
     @Override
+    /**
+     * Graceful shutdown (approved 2026-11-25): readiness turns 503 at once, new /api requests get
+     * 503 with Connection: close, finite requests in progress may finish within shutdown-grace,
+     * then the listener closes, which resets the remaining streams so clients reconnect.
+     */
     public void stop() {
         HttpServer current = server;
-        running = false;
+        draining = true;
         routesInstalled = false;
+        if (current != null) {
+            long deadline = System.nanoTime() + shutdownGraceMillis * 1_000_000L;
+            while (inFlight.get() > 0 && System.nanoTime() < deadline) {
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            if (inFlight.get() > 0) {
+                LOG.warn("Shutdown grace elapsed with {} request(s) still in progress", inFlight.get());
+            }
+        }
+        running = false;
         server = null;
         if (current != null) {
             current.close().toCompletionStage().toCompletableFuture().join();

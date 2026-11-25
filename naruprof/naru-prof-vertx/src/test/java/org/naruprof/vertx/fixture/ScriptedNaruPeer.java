@@ -154,6 +154,12 @@ public final class ScriptedNaruPeer implements AutoCloseable {
             case "GET /api/fail-after-headers" -> sse(response).write("data: {\"type\":\"partial\"}\n\n")
                     .onSuccess(ignored -> vertx.setTimer(50, id -> request.connection().close()));
             case "GET /api/hang" -> response.closeHandler(ignored -> hangingClosed.incrementAndGet());
+            // Phase 4: a long route (no header deadline) that never answers.
+            case "POST /api/plugins/slow/call" -> response.closeHandler(ignored -> hangingClosed.incrementAndGet());
+            case "GET /api/slow" -> vertx.setTimer(Long.parseLong(request.getParam("ms", "500")),
+                    timer -> json(response, 200, "{\"slow\":true}"));
+            case "GET /api/answer-503" -> json(response, 503,
+                    "{\"error\":\"No model configured\",\"code\":\"models_not_configured\"}");
             case "GET /api/flood" -> flood(response, Long.parseLong(request.getParam("bytes", "67108864")));
             case "GET /api/drip" -> drip(response, Integer.parseInt(request.getParam("frames", "20")),
                     Long.parseLong(request.getParam("everyMs", "50")));

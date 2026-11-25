@@ -223,6 +223,10 @@ Upload bounds: see PLAN.md Phase 2 group 2 (`UploadLimits`, `upload-refusal-grac
 
 `StreamingResilienceTest` (default suite): backpressure, mid-stream release, frame latency, error ordering, reattach races, isolation. Timings in `evidence/phase3/timings.json`; the handoff for Kong is in `docs/kong-handoff.md`.
 
+## 5a-ter. Resilience and operations (Phase 4)
+
+NARU breaker and safe-read retry, per-route header deadline, graceful shutdown, Logback with redaction. See PLAN.md Phase 4 and `docs/kong-handoff.md` §4. Settings: `naruprof.vertx.peers.*` in `application.yml`.
+
 ## 5b. Renderer (Phase 5)
 
 The renderer (`learnharness/`) reads only through the Vert.x facade; see PLAN.md Phase 5. End-to-end evidence:
